@@ -930,7 +930,9 @@ def create_cart_panel(session) -> None:
     def _on_stock_alert(product_name: str) -> None:
         with (
             ui.dialog(value=True) as dlg,
-            ui.card().style("max-width:340px;width:100%;padding:0;overflow:hidden"),
+            ui.card().style(
+                "max-width:340px;width:100%;padding:0;overflow:hidden;align-items:stretch"
+            ),
         ):
             with ui.element("div").style(
                 "padding:1.25rem 1rem;display:flex;flex-direction:column;gap:.5rem"
@@ -1095,7 +1097,7 @@ def _show_swap_dialog(session, cart_service, s, cur_image: str) -> None:
     """Confirm a cheaper-pack swap, showing the current and suggested product as rows."""
     with ui.dialog(value=True) as dlg:
         with ui.card().style(
-            "min-width:300px;max-width:420px;width:100%;padding:0;overflow:hidden"
+            "min-width:300px;max-width:420px;width:100%;padding:0;overflow:hidden;align-items:stretch"
         ):
             with ui.element("div").style(
                 "display:flex;align-items:center;justify-content:space-between;"
@@ -1168,7 +1170,7 @@ def _show_optimise_dialog(
 
     with ui.dialog(value=True) as dlg:
         with ui.card().style(
-            "min-width:300px;max-width:440px;width:100%;padding:0;overflow:hidden"
+            "min-width:300px;max-width:440px;width:100%;padding:0;overflow:hidden;align-items:stretch"
         ):
             with ui.element("div").style(
                 "display:flex;align-items:center;justify-content:space-between;"

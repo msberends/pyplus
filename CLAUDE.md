@@ -52,9 +52,10 @@ reversible — unless they've already told you to proceed autonomously.
 
 ## Screenshots
 
-The app runs as a systemd service — never kill it or start it with nohup. To restart after code
-changes, run `sudo service pyplus restart` (passwordless sudoers rule in place). For UI work, take
-screenshots to verify changes visually.
+The app runs as a systemd service — never kill it (`kill`/`pkill`) or start it with nohup.
+Restarting it is fine and expected: after code changes, run `sudo service pyplus restart`
+yourself without asking (passwordless sudoers rule in place). For UI work, take screenshots to
+verify changes visually.
 
 **Tool:** `tools/screenshot.py` — headless Playwright, auto-login, session cached to
 `.screenshot_session.json` (gitignored). Credentials and app URL come from `.screenshot.env`

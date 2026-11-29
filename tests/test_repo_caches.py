@@ -20,6 +20,7 @@ from pyplus.db.models import (
     IngredientSku,
     OrderCache,
     OrderItemCache,
+    ProductCache,
 )
 
 USER = 5
@@ -260,3 +261,36 @@ async def test_recent_confirmed_autopilot_plan_respects_window(sf):
         got = await repo.get_recent_confirmed_autopilot_plan(db, USER, since)
         assert got is not None and got.id == fresh.id
         assert await repo.get_recent_confirmed_autopilot_plan(db, USER + 1, since) is None
+
+
+def _ing(dish_id, sku, *, optional=False, flexible=False):
+    return DishIngredient(
+        dish_id=dish_id,
+        sku=sku,
+        display_name=sku,
+        amount=1,
+        amount_unit="stuks",
+        optional=optional,
+        flexible=flexible,
+    )
+
+
+@pytest.mark.asyncio
+async def test_discontinued_skus_by_dish(sf):
+    ings = {
+        1: [_ing(1, "ok"), _ing(1, "gone"), _ing(1, "missing")],
+        2: [_ing(2, "ok"), _ing(2, "gone", optional=True), _ing(2, "", flexible=True)],
+    }
+    async with sf() as db:
+        # Cold catalogue: never flag anything.
+        assert await repo.get_discontinued_skus_by_dish(db, 720, ings) == {}
+        db.add_all(
+            [
+                ProductCache(sku="ok", store_number=720, name="ok", is_available=True),
+                ProductCache(sku="gone", store_number=720, name="gone", is_available=False),
+            ]
+        )
+        await db.commit()
+        result = await repo.get_discontinued_skus_by_dish(db, 720, ings)
+        assert result == {1: ["gone", "missing"]}  # optional/flexible ignored
+        assert await repo.get_discontinued_skus_by_dish(db, 0, ings) == {}

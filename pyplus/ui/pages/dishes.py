@@ -19,6 +19,7 @@ from pyplus.db.engine import AsyncSessionLocal
 from pyplus.i18n import t
 from pyplus.session import manager
 from pyplus.ui.components.nav import create_nav_rail
+from pyplus.ui.components.stars import star_rating
 from pyplus.ui.theme import apply_theme
 
 log = logging.getLogger(__name__)
@@ -322,13 +323,9 @@ async def _load_page_data(state: _PageState, user_id: int, session, include_arch
 
         sku_cache = await repo.get_ingredient_skus_by_skus(db, user_id, list(all_skus))
 
-        store = session.store_number or 0
-        product_cache: dict = {}
-        has_catalogue = False
-        if store:
-            has_catalogue = await repo.count_product_cache(db, store) > 0
-            if has_catalogue:
-                product_cache = await repo.get_product_cache_by_skus(db, store, list(all_skus))
+        discontinued_by_dish = await repo.get_discontinued_skus_by_dish(
+            db, session.store_number or 0, all_ings
+        )
 
     dish_data: dict[int, _DishCardData] = {}
     for dish in state.dishes:
@@ -345,14 +342,6 @@ async def _load_page_data(state: _PageState, user_id: int, session, include_arch
             else:
                 unavail += 1
 
-        discontinued: list[str] = []
-        if has_catalogue:
-            for ing in non_optional:
-                if ing.sku and (
-                    ing.sku not in product_cache or not product_cache[ing.sku].is_available
-                ):
-                    discontinued.append(ing.sku)
-
         total_price = 0.0
         for ing in non_optional:
             cached_sku = sku_cache.get(ing.sku)
@@ -364,7 +353,7 @@ async def _load_page_data(state: _PageState, user_id: int, session, include_arch
             avail=avail,
             unavail=unavail,
             unknown=unknown,
-            discontinued=discontinued,
+            discontinued=discontinued_by_dish.get(dish.id, []),
             total_price=total_price,
         )
 
@@ -404,7 +393,9 @@ async def create_dishes_page() -> None:
                     show_archived = ui.checkbox("Archief tonen").style("font-size:13px")
                     ui.button(
                         t("dishes.new"),
-                        on_click=lambda: _open_editor(user_id, session, None, _reload_and_refresh),
+                        on_click=lambda: open_dish_editor(
+                            user_id, session, None, _reload_and_refresh
+                        ),
                     ).props("unelevated rounded color=primary no-caps").style(
                         "font-size:13px;font-weight:600;height:44px;border-radius:var(--r-md)"
                     )
@@ -437,7 +428,7 @@ def _render_dish_grid_sync(state: _PageState, filters, session, reload_fn) -> No
             ui.label("Nog geen gerechten.").style("font-size:15px;color:var(--c-text-3)")
             ui.button(
                 t("dishes.new"),
-                on_click=lambda: _open_editor(session.user_id, session, None, reload_fn),
+                on_click=lambda: open_dish_editor(session.user_id, session, None, reload_fn),
             ).props("unelevated rounded color=primary no-caps")
         return
 
@@ -451,21 +442,6 @@ def _render_dish_grid_sync(state: _PageState, filters, session, reload_fn) -> No
     with ui.element("div").classes("sp-dish-grid"):
         for dish in filtered:
             _render_dish_card(dish, state.dish_data.get(dish.id), session, reload_fn)
-
-
-def _render_star_display(rating: float) -> None:
-    with ui.element("div").style("display:flex;gap:1px;flex-shrink:0;align-items:center"):
-        for i in range(1, 6):
-            if rating >= i:
-                icon = "star"
-                color = "var(--c-warning)"
-            elif rating >= i - 0.5:
-                icon = "star_half"
-                color = "var(--c-warning)"
-            else:
-                icon = "star_border"
-                color = "var(--c-border-strong)"
-            ui.icon(icon, size="14px").style(f"color:{color}")
 
 
 def _render_star_input(value: float, on_change) -> None:
@@ -530,7 +506,7 @@ def _render_dish_card(dish, data: _DishCardData | None, session, reload_fn) -> N
         ui.element("div")
         .classes("sp-dish-card")
         .style("opacity:.6" if dish.archived else "")
-        .on("click", lambda di=dish: _open_editor(user_id, session, di.id, reload_fn))
+        .on("click", lambda di=dish: open_dish_editor(user_id, session, di.id, reload_fn))
     ):
         # Title row + rating
         with ui.element("div").style(
@@ -544,7 +520,7 @@ def _render_dish_card(dish, data: _DishCardData | None, session, reload_fn) -> N
                         "white-space:nowrap;overflow:hidden;text-overflow:ellipsis"
                     )
             if dish.rating and dish.rating > 0:
-                _render_star_display(dish.rating)
+                star_rating(dish.rating)
 
         if show_meta:
             prop_parts: list[str] = []
@@ -644,7 +620,7 @@ class _IngRow:
     organic_checked_sku: str = ""  # sku the organic lookup last ran for
 
 
-async def _open_editor(user_id: int, session, dish_id: int | None, reload_fn) -> None:
+async def open_dish_editor(user_id: int, session, dish_id: int | None, reload_fn) -> None:
     """Open the dish editor dialog for creating or editing a dish."""
     async with AsyncSessionLocal() as db:
         all_group_names = await repo.get_dish_group_names(db, user_id)
@@ -750,7 +726,7 @@ async def _open_editor(user_id: int, session, dish_id: int | None, reload_fn) ->
     with ui.dialog(value=True).props("persistent").classes("sp-editor-dialog") as dlg:
         with ui.card().style(
             "width:640px;max-width:95vw;max-height:90vh;padding:0;"
-            "display:flex;flex-direction:column;overflow:hidden"
+            "display:flex;flex-direction:column;overflow:hidden;align-items:stretch"
         ):
             # Header
             with ui.element("div").style(
@@ -1288,8 +1264,6 @@ def _set_row_product(row: _IngRow, product, user_id: int, refresh_fn) -> None:
     row.discontinued = False
     row.organic_alt = None  # re-checked for the new sku by _load_organic_alts
     pack_size, pack_unit = _parse_pack_from_subtitle(product.subtitle)
-    if pack_unit and row.amount_unit == "stuks":
-        row.amount_unit = pack_unit
     row.pack_size = pack_size
     row.pack_unit = pack_unit
 
@@ -1544,8 +1518,6 @@ def _render_search_result(prod, row: _IngRow, session, user_id: int, refresh_fn)
         from pyplus.services.dishes import _parse_pack_from_subtitle
 
         pack_size, pack_unit = _parse_pack_from_subtitle(p.subtitle)
-        if pack_unit and r.amount_unit == "stuks":
-            r.amount_unit = pack_unit
         r.pack_size = pack_size
         r.pack_unit = pack_unit
         from pyplus.services.dishes import cache_ingredient_sku_from_product

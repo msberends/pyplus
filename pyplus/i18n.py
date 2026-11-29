@@ -365,6 +365,7 @@ _STRINGS: dict[str, str] = {
     "substitute.skip": "Overslaan",
     "substitute.unavail_title": "Niet beschikbare ingrediënten",
     "substitute.unavail_body": "{n} ingrediënten zijn niet beschikbaar",
+    "substitute.unavail_body_one": "1 ingrediënt is niet beschikbaar",
     "substitute.continue": "Doorgaan",
     # ── Substitute settings ───────────────────────────────────────────────────
     "settings.substitute.title": "Vervangende producten",

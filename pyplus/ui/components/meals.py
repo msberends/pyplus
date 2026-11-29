@@ -18,7 +18,14 @@ from pyplus.db import repo
 from pyplus.db.engine import AsyncSessionLocal
 from pyplus.db.models import Dish, DishIngredient
 from pyplus.i18n import t
-from pyplus.services.aggregate import AggLine, AggResult, aggregate, fmt_amount
+from pyplus.services.aggregate import (
+    AggLine,
+    AggResult,
+    aggregate,
+    fmt_amount,
+    fmt_ingredient_amount,
+)
+from pyplus.ui.components.stars import star_rating
 from pyplus.ui.format import alt_text as _alt
 from pyplus.ui.format import thumbnail_url
 
@@ -133,13 +140,17 @@ class _MealsState:
     week_start: datetime.date
     slots: dict[str, Dish | None] = field(default_factory=dict)
     dishes: list[Dish] = field(default_factory=list)
+    # dish_id → required SKUs not available in the user's store (from the catalogue cache)
+    discontinued: dict[int, list[str]] = field(default_factory=dict)
 
 
-async def _load_slots(state: _MealsState, user_id: int) -> None:
+async def _load_slots(state: _MealsState, user_id: int, store_number: int) -> None:
     async with AsyncSessionLocal() as db:
         rows = await repo.get_weekmenu(db, user_id, state.week_start)
         if not state.dishes:
             state.dishes = await repo.get_dishes(db, user_id)
+        all_ings = await repo.get_all_dish_ingredients_for_user(db, user_id)
+        state.discontinued = await repo.get_discontinued_skus_by_dish(db, store_number, all_ings)
     state.slots = {s: None for s in _ALL_SLOTS}
     for row in rows:
         if row.slot in state.slots:
@@ -156,7 +167,7 @@ async def create_meals_lane(session) -> None:
     try:
         # The slot/dish load and the weather load are independent — run concurrently.
         _, state._weather = await asyncio.gather(
-            _load_slots(state, session.user_id),
+            _load_slots(state, session.user_id, session.store_number or 0),
             _load_weather(session, state.week_start),
         )
     except Exception as exc:
@@ -364,10 +375,20 @@ def _slot_card(slot, day_label, date_str, temp, state, options, session, refresh
             else:
                 from pyplus.ui.format import dish_meta_chips
 
-                ui.label(dish.name).classes("sp-weekmenu-card__dish")
+                with ui.element("div").style(
+                    "display:flex;flex-wrap:wrap;align-items:center;column-gap:.375rem"
+                ):
+                    ui.label(dish.name).classes("sp-weekmenu-card__dish")
+                    if dish.rating:
+                        star_rating(dish.rating, size="12px")
                 chips = dish_meta_chips(dish)
                 if chips:
                     ui.label("  ".join(chips)).classes("sp-weekmenu-card__meta")
+                missing = state.discontinued.get(dish.id)
+                if missing:
+                    ui.label(t("dishes.discontinued_count", n=len(missing))).classes(
+                        "sp-badge sp-badge-unavailable"
+                    ).style("font-size:10px;align-self:flex-start;margin-top:.25rem")
 
         # Card footer with action buttons (only for filled slots)
         if is_filled and dish is not None:
@@ -396,6 +417,10 @@ def _slot_card(slot, day_label, date_str, temp, state, options, session, refresh
                     ).props("flat round dense size=xs color=grey-6").tooltip(
                         t("lane.meals.view_ingredients")
                     )
+                    ui.button(
+                        icon="sym_r_edit",
+                        on_click=lambda d=dish: _edit_dish(session, d, state, refresh_fn),
+                    ).props("flat round dense size=xs color=grey-6").tooltip(t("dishes.edit"))
                 ui.button(
                     icon="sym_r_add_shopping_cart",
                     on_click=lambda d=dish: asyncio.ensure_future(
@@ -414,9 +439,23 @@ async def _add_one_slot_to_cart(session, dish: Dish, state: _MealsState) -> None
     await _add_weekmenu_to_cart(session, mini_state)
 
 
+async def _edit_dish(session, dish: Dish, state: _MealsState, refresh_fn) -> None:
+    """Open the shared dish editor; reload the week afterwards so edits show at once."""
+    from pyplus.ui.pages.dishes import open_dish_editor
+
+    async def _reload() -> None:
+        state.dishes = []  # force a fresh dish list (name/archive may have changed)
+        await _load_slots(state, session.user_id, session.store_number or 0)
+        refresh_fn.refresh()
+
+    await open_dish_editor(session.user_id, session, dish.id, _reload)
+
+
 def _show_prep_notes(dish: Dish) -> None:
     with ui.dialog(value=True) as dlg:
-        with ui.card().style("max-width:440px;width:100%;padding:0;overflow:hidden"):
+        with ui.card().style(
+            "max-width:440px;width:100%;padding:0;overflow:hidden;align-items:stretch"
+        ):
             with ui.element("div").style(
                 "display:flex;align-items:center;justify-content:space-between;"
                 "padding:.875rem 1rem .625rem;border-bottom:1px solid var(--c-border)"
@@ -436,6 +475,16 @@ def _show_prep_notes(dish: Dish) -> None:
 async def _show_ingredients(dish: Dish) -> None:
     async with AsyncSessionLocal() as db:
         ings = await repo.get_ingredients(db, dish.id)
+        sku_cache = await repo.get_ingredient_skus_by_skus(
+            db, dish.user_id, [i.sku for i in ings if i.sku]
+        )
+
+    def _amount_label(ing: DishIngredient) -> str:
+        pack_size, pack_unit = ing.pack_size, ing.pack_unit
+        cached = sku_cache.get(ing.sku) if ing.sku else None
+        if not (pack_size and pack_unit) and cached:
+            pack_size, pack_unit = cached.pack_size, cached.pack_unit
+        return fmt_ingredient_amount(ing.amount, ing.amount_unit, pack_size, pack_unit)
 
     regular = [i for i in ings if not i.flexible and not i.optional]
     flexible = [i for i in ings if i.flexible]
@@ -447,7 +496,7 @@ async def _show_ingredients(dish: Dish) -> None:
             "padding:.25rem 0"
         ):
             ui.label(ing.display_name).style("font-size:14px;color:var(--c-text)")
-            ui.label(fmt_amount(ing.amount, ing.amount_unit)).style(
+            ui.label(_amount_label(ing)).style(
                 "font-size:13px;color:var(--c-text-3);flex-shrink:0;white-space:nowrap"
             )
 
@@ -467,7 +516,9 @@ async def _show_ingredients(dish: Dish) -> None:
             _row(ing)
 
     with ui.dialog(value=True) as dlg:
-        with ui.card().style("max-width:440px;width:100%;padding:0;overflow:hidden"):
+        with ui.card().style(
+            "max-width:440px;width:100%;padding:0;overflow:hidden;align-items:stretch"
+        ):
             with ui.element("div").style(
                 "display:flex;align-items:center;justify-content:space-between;"
                 "padding:.875rem 1rem .625rem;border-bottom:1px solid var(--c-border)"
@@ -502,7 +553,7 @@ async def _navigate(
     session=None,
 ) -> None:
     state.week_start += datetime.timedelta(weeks=delta_weeks)
-    await _load_slots(state, user_id)
+    await _load_slots(state, user_id, (session.store_number or 0) if session else 0)
     if session:
         state._weather = await _load_weather(session, state.week_start)
     week_lbl.set_text(_format_week(state.week_start))
@@ -584,24 +635,18 @@ async def _add_weekmenu_to_cart(session, state: _MealsState) -> None:
             ings = await repo.get_ingredients(db, dish.id)
             dishes_with_ings.append((dish, ings))
 
-    # ── Availability check ────────────────────────────────────────────
-    all_skus = {
-        ing.sku
-        for _, ings in dishes_with_ings
-        for ing in ings
-        if ing.sku and not ing.optional and not ing.flexible
-    }
-    unavail_skus: set[str] = set()
-    product_info: dict[str, object] = {}
-    if all_skus:
-        async with AsyncSessionLocal() as db:
-            pc = await repo.get_product_cache_by_skus(db, session.store_number or 0, list(all_skus))
-            for sku in all_skus:
-                row = pc.get(sku)
-                if row is None or not row.is_available:
-                    unavail_skus.add(sku)
-                if row:
-                    product_info[sku] = row
+    # ── Availability check (same rule as the red badges on the cards) ──
+    store = session.store_number or 0
+    async with AsyncSessionLocal() as db:
+        by_dish = await repo.get_discontinued_skus_by_dish(
+            db, store, {i: ings for i, (_, ings) in enumerate(dishes_with_ings)}
+        )
+        unavail_skus = {sku for skus in by_dish.values() for sku in skus}
+        product_info: dict[str, object] = (
+            dict(await repo.get_product_cache_by_skus(db, store, list(unavail_skus)))
+            if unavail_skus
+            else {}
+        )
 
     if unavail_skus:
         _show_unavail_resolve_dialog(session, dishes_with_ings, unavail_skus, product_info)
@@ -740,7 +785,7 @@ def _show_unavail_resolve_dialog(
 
     with ui.dialog(value=True).props("persistent") as dlg:
         with ui.card().style(
-            "min-width:340px;max-width:480px;width:100%;padding:0;overflow:hidden"
+            "min-width:340px;max-width:480px;width:100%;padding:0;overflow:hidden;align-items:stretch"
         ):
             with ui.element("div").style(
                 "display:flex;align-items:center;justify-content:space-between;"
@@ -754,9 +799,14 @@ def _show_unavail_resolve_dialog(
                 )
 
             with ui.element("div").style("padding:.5rem 1rem"):
-                ui.label(t("substitute.unavail_body", n=len(unavail_ings))).style(
-                    "font-size:13px;color:var(--c-text-3)"
-                )
+                ui.label(
+                    t(
+                        "substitute.unavail_body_one"
+                        if len(unavail_ings) == 1
+                        else "substitute.unavail_body",
+                        n=len(unavail_ings),
+                    )
+                ).style("font-size:13px;color:var(--c-text-3)")
 
             with ui.element("div").style("padding:.5rem 1rem;max-height:50vh;overflow-y:auto"):
 
@@ -899,7 +949,7 @@ def _show_resolve_dialog(
 
     with ui.dialog(value=True).props("persistent") as dlg:
         with ui.card().style(
-            "min-width:360px;max-width:520px;width:100%;padding:0;overflow:hidden"
+            "min-width:360px;max-width:520px;width:100%;padding:0;overflow:hidden;align-items:stretch"
         ):
             with ui.element("div").style(
                 "display:flex;align-items:center;justify-content:space-between;"
@@ -913,7 +963,7 @@ def _show_resolve_dialog(
                 )
 
             with ui.scroll_area().style("max-height:62vh"):
-                with ui.element("div").style("padding:.75rem 1rem"):
+                with ui.element("div").style("padding:.75rem 1rem;width:100%"):
                     # ── Flexible ingredients ───────────────────────────────
                     if flexibles:
                         ui.label("Flexibele ingrediënten — kies een product").style(
@@ -1097,7 +1147,7 @@ def _show_agg_dialog(session, agg: AggResult) -> None:
 
     with ui.dialog(value=True).props("persistent") as dlg:
         with ui.card().style(
-            "min-width:340px;max-width:500px;width:100%;padding:0;overflow:hidden"
+            "min-width:340px;max-width:500px;width:100%;padding:0;overflow:hidden;align-items:stretch"
         ):
             # Header
             with ui.element("div").style(
@@ -1113,7 +1163,7 @@ def _show_agg_dialog(session, agg: AggResult) -> None:
 
             # Body
             with ui.scroll_area().style("max-height:62vh"):
-                with ui.element("div").style("padding:.75rem 1rem"):
+                with ui.element("div").style("padding:.75rem 1rem;width:100%"):
                     n_dishes = len({n for ln in agg.lines for n in ln.dish_names})
                     ui.label(f"{len(agg.lines)} ingrediënten · {n_dishes} gerechten").style(
                         "font-size:12px;color:var(--c-text-3);margin-bottom:.625rem;display:block"
@@ -1394,7 +1444,9 @@ def render_ical_subscription_body(user_id: int) -> None:
 async def _show_ical_dialog(session, week_start: datetime.date) -> None:
     """Show the iCal subscription URL dialog + one-off download option."""
     with ui.dialog(value=True) as dlg:
-        with ui.card().style("max-width:460px;width:100%;padding:0;overflow:hidden"):
+        with ui.card().style(
+            "max-width:460px;width:100%;padding:0;overflow:hidden;align-items:stretch"
+        ):
             # Header
             with ui.element("div").style(
                 "display:flex;align-items:center;justify-content:space-between;"

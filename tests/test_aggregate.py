@@ -10,7 +10,12 @@ from __future__ import annotations
 import math
 from unittest.mock import MagicMock
 
-from pyplus.services.aggregate import aggregate, fmt_amount, normalize_product_family
+from pyplus.services.aggregate import (
+    aggregate,
+    fmt_amount,
+    fmt_ingredient_amount,
+    normalize_product_family,
+)
 
 # ── Helpers to build mock model objects ───────────────────────────────────────
 
@@ -314,3 +319,37 @@ def test_normalize_leaves_plain_name_untouched():
 def test_normalize_no_qualifier_no_change():
     # A name with no trailing pack qualifier shouldn't be mangled.
     assert normalize_product_family("PLUS Prei") == "PLUS Prei"
+
+
+# ── fmt_ingredient_amount ─────────────────────────────────────────────────────
+
+
+def test_fmt_ingredient_amount_one_pack_shows_weight():
+    assert fmt_ingredient_amount(1.0, "stuks", 300.0, "g") == "300 g"
+
+
+def test_fmt_ingredient_amount_multiple_packs():
+    assert fmt_ingredient_amount(2.0, "stuks", 300.0, "g") == "2× 300 g"
+    assert fmt_ingredient_amount(2.0, "stuks", 1.5, "l") == "2× 1.5 l"
+
+
+def test_fmt_ingredient_amount_keeps_explicit_units():
+    assert fmt_ingredient_amount(250.0, "g", 300.0, "g") == "250 g"
+
+
+def test_fmt_ingredient_amount_falls_back_without_weight_pack():
+    assert fmt_ingredient_amount(1.0, "stuks", None, None) == "1 stuks"
+    assert fmt_ingredient_amount(3.0, "stuks", 6.0, "stuks") == "3 stuks"
+    assert fmt_ingredient_amount(1.0, "stuks", 2.0, "bos") == "1 stuks"
+
+
+def test_aggregate_counts_stuks_of_weighed_product_as_packs():
+    dish = MagicMock()
+    dish.name = "Pinsa"
+    ing = MagicMock(sku="x", optional=False, amount=4.0, amount_unit="stuks")
+    ing.display_name = "PLUS Pinsa"
+    cached = MagicMock(last_price=2.0, pack_size=230.0, pack_unit="g")
+    line = aggregate([(dish, [ing])], {"x": cached}).lines[0]
+    assert line.packs_optimised == 4
+    assert line.required_amount == 920.0
+    assert line.required_unit == "g"

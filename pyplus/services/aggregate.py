@@ -77,6 +77,28 @@ def fmt_amount(amount: float, unit: str) -> str:
     return f"{n} {unit}"
 
 
+def fmt_ingredient_amount(
+    amount: float, unit: str, pack_size: float | None, pack_unit: str | None
+) -> str:
+    """Format a dish ingredient's amount, showing the pack size when counted in packs.
+
+    An ingredient stored as "1 stuks" of a product sold "Per 300 g" means one pack,
+    so it reads as "300 g" (or "2× 300 g" for two packs) instead of "1 stuks".
+    """
+    try:
+        _, base = _to_base(amount, unit)
+        pack_base, pack_base_unit = _to_base(pack_size or 0, pack_unit or "")
+    except ValueError:
+        return fmt_amount(amount, unit)
+    if base != "stuks" or pack_base_unit == "stuks" or pack_base <= 0:
+        return fmt_amount(amount, unit)
+    pack_label = fmt_amount(pack_base, pack_base_unit)
+    if amount == 1:
+        return pack_label
+    n = int(amount) if amount == int(amount) else round(amount, 1)
+    return f"{n}× {pack_label}"
+
+
 # ── Data model ─────────────────────────────────────────────────────────────────
 
 
@@ -146,9 +168,10 @@ def aggregate(
             # Resolve pack size in base units.
             pack_size_base: float | None = None
             pack_unit: str | None = None
+            pack_base_unit: str | None = None
             if cached and cached.pack_size and cached.pack_unit:
                 try:
-                    pack_size_base, _ = _to_base(cached.pack_size, cached.pack_unit)
+                    pack_size_base, pack_base_unit = _to_base(cached.pack_size, cached.pack_unit)
                     pack_unit = cached.pack_unit
                 except ValueError:
                     pass
@@ -160,6 +183,12 @@ def aggregate(
                 base_amount = ing.amount
                 base_unit = ing.amount_unit
                 pack_size_base = None  # can't compare pack to unknown unit
+
+            # "N stuks" of a product sold by weight/volume means N packs: express it
+            # in the pack's unit so it compares (and aggregates) against the pack size.
+            if base_unit == "stuks" and pack_size_base and pack_base_unit not in (None, "stuks"):
+                base_amount *= pack_size_base
+                base_unit = pack_base_unit
 
             if ing.sku not in groups:
                 groups[ing.sku] = {

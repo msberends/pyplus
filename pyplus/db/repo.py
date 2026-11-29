@@ -1155,22 +1155,30 @@ async def get_all_dish_ingredients_for_user(
     return by_dish
 
 
-async def get_dish_discontinued_skus(
-    db: AsyncSession, store_number: int, dish_id: int
-) -> list[str]:
-    """Non-optional ingredient SKUs missing or unavailable in the store catalogue.
+async def get_discontinued_skus_by_dish(
+    db: AsyncSession, store_number: int, ingredients_by_dish: dict[int, list[DishIngredient]]
+) -> dict[int, list[str]]:
+    """Per dish: required ingredient SKUs missing or unavailable in the store catalogue.
 
-    Returns [] when the catalogue hasn't been synced yet for this store (so we
+    Optional and flexible ingredients are ignored. Dishes without problems are left
+    out. Returns {} when the catalogue hasn't been synced yet for this store (so we
     never flag dishes as broken just because the cache is cold).
     """
-    if not store_number:
-        return []
-    if await count_product_cache(db, store_number) == 0:
-        return []
-    ingredients = await get_ingredients(db, dish_id)
-    skus = [ing.sku for ing in ingredients if ing.sku and not ing.optional]
-    present = await get_product_cache_by_skus(db, store_number, skus)
-    return [s for s in skus if s not in present or not present[s].is_available]
+    if not store_number or await count_product_cache(db, store_number) == 0:
+        return {}
+
+    def _required(ings: list[DishIngredient]) -> list[str]:
+        return [i.sku for i in ings if i.sku and not i.optional and not i.flexible]
+
+    skus = {sku for ings in ingredients_by_dish.values() for sku in _required(ings)}
+    present = await get_product_cache_by_skus(db, store_number, list(skus))
+    bad = {s for s in skus if s not in present or not present[s].is_available}
+    result: dict[int, list[str]] = {}
+    for dish_id, ings in ingredients_by_dish.items():
+        missing = [sku for sku in _required(ings) if sku in bad]
+        if missing:
+            result[dish_id] = missing
+    return result
 
 
 async def get_dish_availability(
