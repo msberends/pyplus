@@ -256,4 +256,5 @@ if __name__ in {"__main__", "__mp_main__"}:
         storage_secret=_storage_secret,
         show=False,
         reload=False,
+        reconnect_timeout=settings.reconnect_timeout,
     )

@@ -44,6 +44,19 @@ recipes and fixed weekly products, and fill your real PLUS.nl cart in minutes �
 - **Local intelligence layer** *(off by default)* — week-menu recommender, staple replenishment
   prediction, and promotion matching. All local, explainable, **no LLM, no cloud AI**. Suggest-only;
   it never touches the cart unless you explicitly enable Autopilot.
+- **Kookassistent** *(optional, off by default)* — *Gerecht bedenken* on the dishes page proposes new
+  dishes grounded in your highest-rated and most-planned ones, using **your own** model: OpenAI or
+  Anthropic (API key) or a self-hosted Ollama. Add a wish (*"iets met zalm"*) or tags (snel, vega,
+  seizoen, aanbiedingen, …); each idea says which of your dishes inspired it. Picking one matches its
+  ingredients to real products in your store's catalogue (preferring products you already use or
+  buy, optionally refined by the model, with pack counts worked out) and opens the result as a
+  draft in the dish editor: nothing is saved until you press *Opslaan*. Models are discovered live
+  from the provider; keys are encrypted at rest and never sent back to the browser. Settings shows
+  each model's list price and this month's token use with an indicative cost in euros, from
+  OpenRouter's public model list converted at the ECB euro reference rate (both fetched
+  server-side at most daily, no data sent; your provider's invoice is authoritative). Only food data is sent (dish names, ratings, ingredients, frequently bought
+  products), never your e-mail, name, address or PLUS credentials. With Ollama nothing leaves your
+  server.
 - **ntfy push notifications** — optional alerts when products you regularly buy go on sale next week,
   and when an Autopilot plan is ready for review.
 - **Home Assistant integration** — a HACS-installable custom integration exposing weekmenu, staples,
@@ -97,6 +110,8 @@ All settings are environment variables (prefix `PYPLUS_`), read from `.env`. See
 | `PYPLUS_DISABLE_SCHEDULER` | `0` | Set to `1` to disable the in-app scheduler and rely on cron only. |
 | `PYPLUS_NTFY_URL` | `https://ntfy.sh` | Default ntfy instance (overridable per user in Settings). |
 | `PYPLUS_BASE_URL` | *(empty)* | Public URL of the app, used in ntfy deep links. Empty ⇒ no deep links. |
+| `PYPLUS_OLLAMA_ALLOWED_HOSTS` | `localhost,127.0.0.1,::1` | Hosts a user's Ollama URL may use although they resolve to a private address (SSRF guard). Public hosts are always allowed; add e.g. a LAN host name here for an Ollama elsewhere on your network. |
+| `PYPLUS_RECONNECT_TIMEOUT` | `600` | Seconds an open page survives without its browser connection (a phone backgrounding the app). Within it the page resumes exactly as it was; after it, the page reloads. Higher keeps pages longer at a small memory cost per disconnected page. |
 
 ---
 
@@ -220,6 +235,7 @@ Run it under systemd using [`pyplus.service.example`](pyplus.service.example) as
 │   ├── session/                  # per-user PlusClient lifecycle + session manager
 │   ├── services/                 # cart, dishes, autopilot, aggregate (pack-opt), savings, search, history, exports
 │   ├── ml/                       # recommender, replenish, promo_match, artifacts (off by default)
+│   ├── llm/                      # optional dish assistant: providers, taste profile, prompts (off by default)
 │   ├── jobs/                     # job registry + CLI + APScheduler wiring
 │   ├── ui/                       # theme, components, pages (login, weekmenu, autopilot, dishes, settings, …)
 │   └── i18n.py                   # Dutch UI strings (single source)

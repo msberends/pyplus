@@ -25,7 +25,7 @@ class _Item:  # duck-types CartItem
 
 
 def test_bigger_pack_cheaper_per_unit():
-    # 2× DE 250 g (€5.55 each = €11.10) → 1× 500 g (€9.99) saves €1.11
+    # 2× DE 250 g (€ 5.55 each = € 11.10) → 1× 500 g (€ 9.99) saves € 1.11
     group = [
         _Cand("159124", "Per 250 g", 5.55, "DE koffie"),
         _Cand("159159", "Per 500 g", 9.99, "DE koffie"),
@@ -38,7 +38,7 @@ def test_bigger_pack_cheaper_per_unit():
 
 
 def test_smaller_pack_cheaper_per_unit():
-    # 1× 3000 ml (€2.29) → 2× 1500 ml (€0.48 = €0.96) is cheaper per litre
+    # 1× 3000 ml (€ 2.29) → 2× 1500 ml (€ 0.48 = € 0.96) is cheaper per litre
     group = [
         _Cand("461330", "Per 500 ml", 0.39, "PLUS water"),
         _Cand("357162", "Per 1500 ml", 0.48, "PLUS water"),
@@ -53,7 +53,7 @@ def test_smaller_pack_cheaper_per_unit():
 def test_no_saving_when_already_cheapest():
     group = [
         _Cand("a", "Per 1000 ml", 0.75, "Melk"),
-        _Cand("b", "Per 2000 ml", 1.49, "Melk"),  # 0.745/L — only €0.01 cheaper, below threshold
+        _Cand("b", "Per 2000 ml", 1.49, "Melk"),  # 0.745/L — only € 0.01 cheaper, below threshold
     ]
     assert best_swap("a", "Melk", 2, 0.75, "Per 1000 ml", group) is None
 

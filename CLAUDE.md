@@ -12,7 +12,10 @@ shop faster or the experience smoother, it probably doesn't belong.
 - **UI:** NiceGUI (FastAPI + Vue/Quasar, async, WebSockets).
 - **Data:** SQLite via SQLAlchemy 2.x ORM (async, aiosqlite), Alembic migrations.
 - **PLUS integration:** the `plus/` package (Playwright). **Reuse it; do not rewrite it.**
-- **ML:** scikit-learn/pandas/numpy — local, explainable, **no LLM ever**.
+- **ML:** scikit-learn/pandas/numpy — local, explainable, **no LLM ever** in `pyplus/ml/`.
+- **LLM (optional, `pyplus/llm/`):** the *kookassistent* only. Off by default, user-configured
+  provider (OpenAI/Anthropic SDKs, Ollama over HTTP), explicit user action only, output is a draft
+  the user saves. Never on the open path, never in jobs/Autopilot, never writes data or the cart.
 
 ## Commands
 
@@ -126,6 +129,9 @@ overflow, text readable, bottom of page not obscured by the fixed nav bar.
   (fuses PLUS history sources), `exports.py` (iCal + shopping list).
 - `pyplus/ml/` — `interface.py` (the `PurchaseHistory` protocol every model reads),
   `recommender.py`, `replenish.py`, `promo_match.py`, `artifacts.py`.
+- `pyplus/llm/` — `providers.py` (one interface, live model discovery, error kinds),
+  `schema.py` (structured outputs), `context.py` (taste profile from DB only), `prompts.py`,
+  `dish_ideas.py` (ideas → draft with catalogue-matched products). Usage logged in `llm_calls`.
 - `pyplus/jobs/` — `registry.py` (job bodies), `__main__.py` (CLI), `preload.py` (APScheduler).
 - `pyplus/ui/` — `theme.py` (design tokens/CSS), `components/`, `pages/`. `pyplus/i18n.py` — Dutch strings.
 - `tools/migrate_rds.py` — one-time R `.rds` → SQLite importer.

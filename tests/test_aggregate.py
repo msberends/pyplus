@@ -115,8 +115,8 @@ def test_fmt_amount_stuks():
 def test_chicken_optimisation():
     """
     Dish A: 300 g chicken · Dish B: 300 g chicken
-    Pack: 650 g @ €3.99
-    Expected: 1× 650 g pack instead of 2×, saving €3.99, 50 g leftover.
+    Pack: 650 g @ € 3.99
+    Expected: 1× 650 g pack instead of 2×, saving € 3.99, 50 g leftover.
     """
     dish_a = _dish(1, "Kip tandoori")
     dish_b = _dish(2, "Kip kerrie")

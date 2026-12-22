@@ -128,6 +128,23 @@ class UserSettings(BaseModel):
     weather_prefer_cold: bool = True
     weather_cold_boost: float = 1.5
 
+    # ── Dish assistant (LLM) ──────────────────────────────────────────────────
+    # Off by default and suggest-only: ideas open as a draft in the dish editor.
+    # Keys are Fernet-encrypted and never sent back to the browser.
+    llm_enabled: bool = False
+    llm_provider: str = "anthropic"  # anthropic | openai | ollama
+    llm_anthropic_key_enc: str = ""
+    llm_openai_key_enc: str = ""
+    llm_ollama_url: str = "http://localhost:11434"
+    # One model per provider, so switching provider keeps each choice.
+    llm_model_anthropic: str = ""
+    llm_model_openai: str = ""
+    llm_model_ollama: str = ""
+    llm_effort: str = "medium"  # low | medium | high (where the model supports it)
+    llm_servings: int = 2
+    llm_smart_products: bool = True  # let the model choose among catalogue matches
+    llm_instructions: str = ""  # standing wishes, e.g. "geen koriander"
+
     # ── Notifications (ntfy) ─────────────────────────────────────────────────
     ntfy_url: str = ""
     ntfy_topic: str = ""

@@ -47,13 +47,13 @@ class Cart(BaseModel):
             "-" * 62,
         ]
         for item in self.items:
-            lines.append(f"  {item.quantity:>2}x  {item.product:<38}  €{item.price_total:>6.2f}")
+            lines.append(f"  {item.quantity:>2}x  {item.product:<38}  € {item.price_total:>6.2f}")
         lines.append("-" * 62)
-        lines.append(f"  Totaal:     €{self.final_total:>6.2f}")
+        lines.append(f"  Totaal:     € {self.final_total:>6.2f}")
         if self.savings > 0:
-            lines.append(f"  Bespaard:  -€{self.savings:>6.2f}")
+            lines.append(f"  Bespaard:  -€ {self.savings:>6.2f}")
         if self.deposit > 0:
-            lines.append(f"  Statiegeld: €{self.deposit:>6.2f}")
+            lines.append(f"  Statiegeld: € {self.deposit:>6.2f}")
         return "\n".join(lines)
 
 

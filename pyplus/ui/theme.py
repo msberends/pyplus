@@ -364,6 +364,12 @@ body {
   font-size: var(--t-sm) !important;
   color: var(--c-text-3) !important;
   text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+.sp-login-progress-hint {
+  font-size: var(--t-xs, 12px) !important;
+  color: var(--c-text-4) !important;
+  text-align: center;
 }
 
 /* ─── Availability badges ────────────────────────────────────────────────── */
@@ -991,6 +997,23 @@ body {
   border-color: var(--c-border-strong);
   background: var(--c-surface-2);
 }
+/* Dish assistant: idea cards fade in; restrained, no bounce. */
+.sp-idea-card {
+  background: var(--c-surface);
+  border: 1px solid var(--c-border);
+  border-radius: var(--r-lg);
+  padding: .875rem 1rem;
+  min-width: 0;
+  animation: sp-idea-in var(--dur-base, 180ms) var(--ease) both;
+}
+@keyframes sp-idea-in {
+  from { opacity: 0; transform: translateY(4px); }
+  to   { opacity: 1; transform: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sp-idea-card { animation: none; }
+}
+.sp-idea-tag { font-size: 12px !important; }
 .sp-dish-card-name {
   font-size: var(--t-base) !important;
   font-weight: var(--w-semibold) !important;

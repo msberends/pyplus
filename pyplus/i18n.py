@@ -11,10 +11,20 @@ _STRINGS: dict[str, str] = {
     "login.password_label": "Wachtwoord",
     "login.remember_me": "Onthoud mij",
     "login.submit": "Inloggen",
+    "login.progress_browser": "Browser starten…",
+    "login.progress_queued": "Wachten op een vrije browser…",
     "login.progress_logging_in": "Inloggen bij PLUS…",
     "login.progress_cart": "Winkelwagen ophalen…",
+    "login.progress_cart_done": "Winkelwagen opgehaald ({n} producten)",
+    "login.progress_account": "Je gegevens klaarzetten…",
+    "login.progress_done": "Klaar, doorsturen…",
+    "login.progress_retry": "PLUS reageerde niet, opnieuw proberen…",
+    "login.progress_elapsed": "{step} {s} s",
+    "login.progress_slow": "PLUS reageert traag, even geduld",
+    "login.progress_stuck": "Dit duurt ongewoon lang, over {s} s wordt het automatisch opnieuw geprobeerd",
     "login.error_empty": "Vul je e-mailadres en wachtwoord in",
     "login.error_failed": "Inloggen mislukt — controleer je gegevens",
+    "login.error_unreachable": "PLUS reageert niet, probeer het zo opnieuw",
     "login.store_confirm_heading": "Je winkel",
     "login.store_confirm_prompt": "Klopt dit?",
     "login.store_change": "Andere winkel kiezen",
@@ -115,14 +125,14 @@ _STRINGS: dict[str, str] = {
     "cart.optimise": "Mandje optimaliseren",
     "cart.optimise_title": "Goedkopere alternatieven",
     "cart.apply_all": "Alles vervangen",
-    "cart.save_amount": "bespaar € {amount}",
+    "cart.save_amount": "bespaar €\u00a0{amount}",
     "cart.swap_desc": "{cur_qty}× {cur_pack} → {new_qty}× {new_pack}",
     "cart.swap_title": "Goedkoper alternatief",
     "cart.swap_current": "Nu in je mandje",
     "cart.swap_suggested": "Voorstel",
     "cart.swap_confirm": "Vervangen",
     "cart.optimise_none": "Geen besparingen gevonden in je mandje.",
-    "cart.optimise_total": "Totaal te besparen: € {amount}",
+    "cart.optimise_total": "Totaal te besparen: €\u00a0{amount}",
     # ── Organic alternatives ──────────────────────────────────────────────
     "organic.chip": "Bio",
     "organic.chip_tip": "Biologisch alternatief: {name}",
@@ -131,8 +141,8 @@ _STRINGS: dict[str, str] = {
     "organic.bulk_btn": "Biologisch maken ({n})",
     "organic.current": "Huidig",
     "organic.suggested": "Biologisch",
-    "organic.more": "€ {amount} duurder",
-    "organic.less": "€ {amount} goedkoper",
+    "organic.more": "€\u00a0{amount} duurder",
+    "organic.less": "€\u00a0{amount} goedkoper",
     "organic.same": "Zelfde prijs",
     "organic.replace": "Vervangen",
     "organic.replace_all": "Alles vervangen",
@@ -181,7 +191,7 @@ _STRINGS: dict[str, str] = {
     "dishes.relink_needed": "Product opnieuw koppelen",
     # ── Pack optimisation ──────────────────────────────────────────────────────
     "agg.summary_title": "Optimalisatie",
-    "agg.saving": "bespaart €{amount}",
+    "agg.saving": "bespaart €\u00a0{amount}",
     "agg.leftover": "{amount}{unit} over",
     "agg.confirm": "Geoptimaliseerd toevoegen",
     "agg.per_dish": "Gewoon per gerecht",
@@ -400,7 +410,7 @@ _STRINGS: dict[str, str] = {
     "autopilot.section.promo_swaps": "Actie-alternatieven",
     "autopilot.section.substitutes": "Vervangingsproducten",
     "autopilot.section.fillers": "Bezorgvullers",
-    "autopilot.summary": "{n} producten · €{cost} · {s} statiegeld",
+    "autopilot.summary": "{n} producten · €\u00a0{cost} · {s} statiegeld",
     "autopilot.review_needed": "{n} vervangingsproducten te beoordelen",
     "autopilot.review_needed_one": "1 vervangingsproduct te beoordelen",
     "autopilot.all_ready": "Alles automatisch ingevuld",
@@ -410,11 +420,11 @@ _STRINGS: dict[str, str] = {
     "autopilot.rollback": "Autopilot ongedaan maken",
     "autopilot.rollback_confirm": "{n} producten verwijderd uit winkelwagen",
     "autopilot.confirmed": "Plan uitgevoerd",
-    "autopilot.confirmed_summary": "{n} producten toegevoegd · €{cost}",
+    "autopilot.confirmed_summary": "{n} producten toegevoegd · €\u00a0{cost}",
     "autopilot.pick_substitute": "Kies alternatief",
     "autopilot.remove_item": "Verwijderen",
     "autopilot.search_substitute": "Zoek alternatief…",
-    "autopilot.promo_saving": "bespaar €{amount}",
+    "autopilot.promo_saving": "bespaar €\u00a0{amount}",
     "autopilot.replaces": "Vervangt: {name}",
     "autopilot.status_draft": "Wacht op beoordeling",
     "autopilot.status_confirmed": "Uitgevoerd",
@@ -470,6 +480,107 @@ _STRINGS: dict[str, str] = {
     "a11y.add_to_cart": "Toevoegen aan winkelwagen",
     "a11y.qty_increase": "Aantal verhogen",
     "a11y.qty_decrease": "Aantal verlagen",
+    # ── Dish assistant (LLM) ────────────────────────────────────────────────────
+    "ideas.button": "Gerecht bedenken",
+    "ideas.title": "Gerecht bedenken",
+    "ideas.wish_label": "Waar heb je zin in?",
+    "ideas.wish_placeholder": "Bijv. iets met zalm, of een makkelijke ovenschotel",
+    "ideas.generate": "Bedenken",
+    "ideas.more": "Meer ideeën",
+    "ideas.use": "Gebruiken",
+    "ideas.cancel": "Annuleren",
+    "ideas.retry": "Opnieuw proberen",
+    "ideas.thinking": "Ideeën bedenken op basis van jouw favorieten…",
+    "ideas.elapsed": "{s} s",
+    "ideas.phase.recipe": "Recept uitwerken…",
+    "ideas.phase.products": "Producten zoeken in jouw PLUS…",
+    "ideas.inspired_by": "Geïnspireerd op {names}",
+    "ideas.stats": "{s} s · {tokens} tokens{cost} · {model}",
+    "ideas.show_prompt": "Bekijken wat er wordt verstuurd",
+    "ideas.empty_hint": (
+        "Ideeën zijn gebaseerd op je best gewaardeerde en vaakst geplande gerechten. "
+        "Je kiest zelf wat je opslaat."
+    ),
+    "dishes.recovered": "Je niet-opgeslagen wijzigingen zijn teruggezet.",
+    "dishes.recovered_discard": "Verwerpen",
+    "dishes.unsaved_banner": "Niet-opgeslagen wijzigingen: {name}",
+    "dishes.unsaved_new": "nieuw gerecht",
+    "dishes.unsaved_resume": "Verder bewerken",
+    "ideas.draft_badge": "Voorstel",
+    "ideas.source": "{model} ({provider})",
+    "ideas.provider.anthropic": "Anthropic",
+    "ideas.provider.openai": "OpenAI",
+    "ideas.provider.ollama": "Ollama, lokaal",
+    "ideas.draft_note": (
+        "Voorstel van {source}. Controleer de producten en hoeveelheden; "
+        "er wordt pas iets opgeslagen als je op Opslaan drukt."
+    ),
+    "ideas.draft_unmatched": "{n} ingrediënt(en) zonder passend product: kies zelf of laat flexibel.",
+    "ideas.not_configured": "Stel eerst de kookassistent in via Instellingen.",
+    "ideas.error.config": "De kookassistent is niet volledig ingesteld.",
+    "ideas.error.busy": "Er loopt al een verzoek; even geduld.",
+    "ideas.error.auth": "De API-sleutel wordt geweigerd. Controleer hem in Instellingen.",
+    "ideas.error.quota": "Limiet of tegoed bij de aanbieder bereikt. Probeer het later opnieuw.",
+    "ideas.error.unreachable": "De aanbieder is niet bereikbaar.",
+    "ideas.error.timeout": "Het duurde te lang. Probeer een sneller model of een lager denkniveau.",
+    "ideas.error.model": "Het gekozen model accepteert dit verzoek niet. Kies een ander model.",
+    "ideas.error.refused": "Het model heeft dit verzoek geweigerd.",
+    "ideas.error.output": "Het antwoord van het model was onbruikbaar. Probeer het opnieuw.",
+    "ideas.error.unknown": "Er ging iets mis bij de kookassistent.",
+    "settings.llm.title": "Kookassistent (AI)",
+    "settings.llm.enable": "Kookassistent inschakelen",
+    "settings.llm.enable_hint": (
+        "Voegt 'Gerecht bedenken' toe aan Gerechten. Bedenkt nieuwe gerechten op basis "
+        "van wat je al kookt en hoog waardeert, met echte producten uit jouw PLUS."
+    ),
+    "settings.llm.privacy": (
+        "Bij gebruik worden je gerechtnamen, waarderingen, ingrediënten en vaak gekochte "
+        "producten naar de gekozen aanbieder gestuurd. Nooit je e-mailadres, naam, adres "
+        "of PLUS-inloggegevens. Met Ollama blijft alles op je eigen server."
+    ),
+    "settings.llm.provider": "Aanbieder",
+    "settings.llm.api_key": "API-sleutel",
+    "settings.llm.key_saved": "Opgeslagen sleutel eindigend op …{tail}",
+    "settings.llm.key_replace": "Nieuwe sleutel plakken om te vervangen",
+    "settings.llm.key_remove": "Sleutel verwijderen",
+    "settings.llm.key_needs_encryption": (
+        "Sleutels opslaan vereist PYPLUS_SECRET_KEY op de server."
+    ),
+    "settings.llm.ollama_url": "Ollama-adres (URL en poort)",
+    "settings.llm.model": "Model",
+    "settings.llm.models_refresh": "Modellen ophalen",
+    "settings.llm.models_found": "{n} modellen beschikbaar",
+    "settings.llm.models_none": "Geen geschikte modellen gevonden",
+    "settings.llm.effort": "Denkniveau",
+    "settings.llm.effort_hint": (
+        "Hoger denkt grondiger maar duurt langer en kost meer tokens. Bij Ollama "
+        "denkt een model alleen na op 'Grondig': op eigen hardware scheelt dat minuten."
+    ),
+    "settings.llm.effort.low": "Snel",
+    "settings.llm.effort.medium": "Gebalanceerd",
+    "settings.llm.effort.high": "Grondig",
+    "settings.llm.servings": "Aantal personen",
+    "settings.llm.smart_products": "Slimme productkeuze",
+    "settings.llm.smart_products_hint": (
+        "Laat het model uit de gevonden PLUS-producten de beste kiezen en het aantal "
+        "verpakkingen bepalen. Uit: de app kiest zelf, sneller en zonder extra verzoek."
+    ),
+    "settings.llm.instructions": "Vaste wensen",
+    "settings.llm.instructions_hint": (
+        "Gaat bij elk verzoek mee, bijv. 'Geen koriander. Liever weinig pakjes en zakjes. "
+        "Kinderen eten mee.'"
+    ),
+    "settings.llm.usage": "Deze maand: {n} verzoeken · {tokens} tokens",
+    "settings.llm.usage_none": "Deze maand nog niet gebruikt",
+    "settings.llm.usage_cost": "≈ {cost} (indicatief)",
+    "settings.llm.price": (
+        "Prijs per miljoen tokens: {inp} invoer / {out} uitvoer, indicatief: "
+        "OpenRouter-lijstprijs tegen de ECB-referentiekoers"
+    ),
+    "settings.llm.price_usd": (
+        "Prijs per miljoen tokens: {inp} invoer / {out} uitvoer, indicatief via OpenRouter"
+    ),
+    "settings.llm.price_local": "Draait lokaal: geen kosten per gebruik",
 }
 
 

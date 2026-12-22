@@ -10,6 +10,7 @@ Tests cover:
 
 from __future__ import annotations
 
+import contextlib
 import datetime
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -121,21 +122,46 @@ def test_text_list_sorted_alphabetically():
 # ── build_ical ────────────────────────────────────────────────────────────────
 
 
+@contextlib.contextmanager
+def _fake_db(weekmenu=None, *, settings_json="{}", ingredients=None, sku_cache=None):
+    """Patch the session and every repo call build_ical makes.
+
+    Mocking only some of them would let the real repo functions run against a
+    fake session, leaving un-awaited coroutines behind.
+    """
+    get_weekmenu = weekmenu if callable(weekmenu) else AsyncMock(return_value=list(weekmenu or []))
+    with (
+        patch("pyplus.services.exports.AsyncSessionLocal") as session_factory,
+        patch("pyplus.services.exports.repo.get_weekmenu", side_effect=get_weekmenu),
+        patch(
+            "pyplus.services.exports.repo.get_user_settings_json",
+            new_callable=AsyncMock,
+            return_value=settings_json,
+        ),
+        patch(
+            "pyplus.services.exports.repo.get_ingredients",
+            new_callable=AsyncMock,
+            return_value=list(ingredients or []),
+        ),
+        patch(
+            "pyplus.services.exports.repo.get_ingredient_skus_by_skus",
+            new_callable=AsyncMock,
+            return_value=dict(sku_cache or {}),
+        ),
+    ):
+        db = MagicMock()
+        session_factory.return_value.__aenter__ = AsyncMock(return_value=db)
+        session_factory.return_value.__aexit__ = AsyncMock(return_value=False)
+        yield
+
+
 @pytest.mark.asyncio
 async def test_ical_basic_structure():
     monday = datetime.date(2026, 6, 1)
     rows = [_weekmenu_row("ma", "Pasta Bolognese", "Verhit de saus 10 min")]
 
-    with patch("pyplus.services.exports.AsyncSessionLocal") as mock_ctx:
-        mock_db = AsyncMock()
-        mock_ctx.return_value.__aenter__ = AsyncMock(return_value=mock_db)
-        mock_ctx.return_value.__aexit__ = AsyncMock(return_value=False)
-        mock_db.__aenter__ = AsyncMock(return_value=mock_db)
-        mock_db.__aexit__ = AsyncMock(return_value=False)
-
-        with patch("pyplus.services.exports.repo.get_weekmenu", new_callable=AsyncMock) as mock_wm:
-            mock_wm.return_value = rows
-            ical_bytes = await build_ical(user_id=1, week_start=monday)
+    with _fake_db(rows):
+        ical_bytes = await build_ical(user_id=1, week_start=monday)
 
     assert isinstance(ical_bytes, bytes)
     cal = Calendar.from_ical(ical_bytes)
@@ -165,28 +191,8 @@ async def test_ical_includes_ingredients_when_enabled():
 
     settings_json = '{"ical_include_ingredients": true}'
 
-    with patch("pyplus.services.exports.AsyncSessionLocal") as mock_ctx:
-        mock_db = AsyncMock()
-        mock_ctx.return_value.__aenter__ = AsyncMock(return_value=mock_db)
-        mock_ctx.return_value.__aexit__ = AsyncMock(return_value=False)
-
-        with (
-            patch("pyplus.services.exports.repo.get_weekmenu", new_callable=AsyncMock) as mock_wm,
-            patch(
-                "pyplus.services.exports.repo.get_user_settings_json", new_callable=AsyncMock
-            ) as mock_set,
-            patch(
-                "pyplus.services.exports.repo.get_ingredients", new_callable=AsyncMock
-            ) as mock_ing,
-            patch(
-                "pyplus.services.exports.repo.get_ingredient_skus_by_skus", new_callable=AsyncMock
-            ) as mock_skus,
-        ):
-            mock_wm.return_value = [row]
-            mock_set.return_value = settings_json
-            mock_ing.return_value = [ing]
-            mock_skus.return_value = {}
-            ical_bytes = await build_ical(user_id=1, week_start=monday)
+    with _fake_db([row], settings_json=settings_json, ingredients=[ing]):
+        ical_bytes = await build_ical(user_id=1, week_start=monday)
 
     cal = Calendar.from_ical(ical_bytes)
     ev = next(c for c in cal.walk() if c.name == "VEVENT")
@@ -200,16 +206,8 @@ async def test_ical_lunch_prefix():
     monday = datetime.date(2026, 6, 1)
     rows = [_weekmenu_row("lunch2", "Soep", "")]
 
-    with patch("pyplus.services.exports.AsyncSessionLocal") as mock_ctx:
-        mock_db = AsyncMock()
-        mock_ctx.return_value.__aenter__ = AsyncMock(return_value=mock_db)
-        mock_ctx.return_value.__aexit__ = AsyncMock(return_value=False)
-        mock_db.__aenter__ = AsyncMock(return_value=mock_db)
-        mock_db.__aexit__ = AsyncMock(return_value=False)
-
-        with patch("pyplus.services.exports.repo.get_weekmenu", new_callable=AsyncMock) as mock_wm:
-            mock_wm.return_value = rows
-            ical_bytes = await build_ical(user_id=1, week_start=monday)
+    with _fake_db(rows):
+        ical_bytes = await build_ical(user_id=1, week_start=monday)
 
     cal = Calendar.from_ical(ical_bytes)
     events = [c for c in cal.walk() if c.name == "VEVENT"]
@@ -227,16 +225,8 @@ async def test_ical_skips_empty_slots():
     row_empty.slot = "do"
     row_empty.dish = None  # slot exists but dish was deleted
 
-    with patch("pyplus.services.exports.AsyncSessionLocal") as mock_ctx:
-        mock_db = AsyncMock()
-        mock_ctx.return_value.__aenter__ = AsyncMock(return_value=mock_db)
-        mock_ctx.return_value.__aexit__ = AsyncMock(return_value=False)
-        mock_db.__aenter__ = AsyncMock(return_value=mock_db)
-        mock_db.__aexit__ = AsyncMock(return_value=False)
-
-        with patch("pyplus.services.exports.repo.get_weekmenu", new_callable=AsyncMock) as mock_wm:
-            mock_wm.return_value = [row_filled, row_empty]
-            ical_bytes = await build_ical(user_id=1, week_start=monday)
+    with _fake_db([row_filled, row_empty]):
+        ical_bytes = await build_ical(user_id=1, week_start=monday)
 
     cal = Calendar.from_ical(ical_bytes)
     events = [c for c in cal.walk() if c.name == "VEVENT"]
@@ -248,16 +238,8 @@ async def test_ical_skips_empty_slots():
 async def test_ical_empty_week():
     monday = datetime.date(2026, 6, 1)
 
-    with patch("pyplus.services.exports.AsyncSessionLocal") as mock_ctx:
-        mock_db = AsyncMock()
-        mock_ctx.return_value.__aenter__ = AsyncMock(return_value=mock_db)
-        mock_ctx.return_value.__aexit__ = AsyncMock(return_value=False)
-        mock_db.__aenter__ = AsyncMock(return_value=mock_db)
-        mock_db.__aexit__ = AsyncMock(return_value=False)
-
-        with patch("pyplus.services.exports.repo.get_weekmenu", new_callable=AsyncMock) as mock_wm:
-            mock_wm.return_value = []
-            ical_bytes = await build_ical(user_id=1, week_start=monday)
+    with _fake_db([]):
+        ical_bytes = await build_ical(user_id=1, week_start=monday)
 
     assert isinstance(ical_bytes, bytes)
     cal = Calendar.from_ical(ical_bytes)
@@ -284,15 +266,8 @@ async def test_ical_multi_week_aggregates_events():
         call_count[0] += 1
         return wk1_rows if ws == monday else (wk2_rows if ws == week2 else [])
 
-    with patch("pyplus.services.exports.AsyncSessionLocal") as mock_ctx:
-        mock_db = AsyncMock()
-        mock_ctx.return_value.__aenter__ = AsyncMock(return_value=mock_db)
-        mock_ctx.return_value.__aexit__ = AsyncMock(return_value=False)
-        mock_db.__aenter__ = AsyncMock(return_value=mock_db)
-        mock_db.__aexit__ = AsyncMock(return_value=False)
-
-        with patch("pyplus.services.exports.repo.get_weekmenu", side_effect=_mock_get_weekmenu):
-            ical_bytes = await build_ical_multi_week(user_id=1, week_start=monday, n_weeks=2)
+    with _fake_db(_mock_get_weekmenu):
+        ical_bytes = await build_ical_multi_week(user_id=1, week_start=monday, n_weeks=2)
 
     cal = Calendar.from_ical(ical_bytes)
     events = [c for c in cal.walk() if c.name == "VEVENT"]
@@ -382,15 +357,8 @@ async def test_ical_event_identity_is_stable_across_fetches():
     rows = [_weekmenu_row("ma", "Pasta Bolognese", ""), _weekmenu_row("di", "Soep", "")]
 
     async def fetch(user_id: int) -> dict[str, tuple[str, object]]:
-        with patch("pyplus.services.exports.AsyncSessionLocal") as mock_ctx:
-            mock_db = AsyncMock()
-            mock_ctx.return_value.__aenter__ = AsyncMock(return_value=mock_db)
-            mock_ctx.return_value.__aexit__ = AsyncMock(return_value=False)
-            with patch(
-                "pyplus.services.exports.repo.get_weekmenu", new_callable=AsyncMock
-            ) as mock_wm:
-                mock_wm.return_value = rows
-                cal = Calendar.from_ical(await build_ical(user_id=user_id, week_start=monday))
+        with _fake_db(rows):
+            cal = Calendar.from_ical(await build_ical(user_id=user_id, week_start=monday))
         return {
             str(ev["summary"]): (str(ev["uid"]), ev["dtstamp"].dt)
             for ev in cal.walk()

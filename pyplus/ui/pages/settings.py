@@ -11,6 +11,7 @@ from pyplus import __version__
 from pyplus.i18n import t
 from pyplus.ml.interface import DayPreference, UserSettings
 from pyplus.session import manager
+from pyplus.ui.components.llm_settings import render_llm_settings
 from pyplus.ui.components.nav import create_nav_rail
 from pyplus.ui.theme import apply_theme
 
@@ -109,6 +110,10 @@ async def create_settings_page() -> None:
                     _section_card(
                         t("settings.ml.title"),
                         lambda: _render_ml(settings, user_id, _save),
+                    )
+                    _section_card(
+                        t("settings.llm.title"),
+                        lambda: render_llm_settings(settings, user_id, _save),
                     )
                     _section_card(
                         t("settings.weather.title"),

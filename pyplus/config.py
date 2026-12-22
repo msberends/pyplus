@@ -34,6 +34,15 @@ class Settings(BaseSettings):
     # Leave empty to omit deep links from ntfy messages.
     base_url: str = ""
 
+    # Hosts a user's Ollama URL may point at even though they resolve to a
+    # private/loopback address (comma-separated). Any public host is always
+    # allowed; everything else internal stays blocked (SSRF guard).
+    ollama_allowed_hosts: str = "localhost,127.0.0.1,::1"
+    # Seconds a page survives without its browser connection. Phones suspend a
+    # backgrounded tab or home-screen app; within this window the page resumes as
+    # it was instead of reloading and losing what was typed.
+    reconnect_timeout: float = 600.0
+
     @field_validator("data_dir", mode="before")
     @classmethod
     def _expand_data_dir(cls, v: str | Path) -> Path:

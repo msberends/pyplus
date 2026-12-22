@@ -426,9 +426,9 @@ async def main():
         items = cart.get("LineItemList", {}).get("List", [])
         print(f"{len(items)} item(s) in cart:")
         for item in items:
-            print(f"  {item['Quantity']}x  {item['Name']:<40}  €{item['Price']}")
+            print(f"  {item['Quantity']}x  {item['Name']:<40}  € {item['Price']}")
         receipt = cart.get("Receipt", {})
-        print(f"Total: €{receipt.get('Price', '?')}")
+        print(f"Total: € {receipt.get('Price', '?')}")
 
         # 3. Add an item (PLUS Halfvolle Melk, SKU 957806 — change to any valid SKU)
         print("\n=== Add to cart ===")
@@ -446,7 +446,7 @@ async def main():
         print(f"Found {len(results)} result(s) for 'melk':")
         for p in results[:5]:
             available = "✓" if p["is_available"] else "✗"
-            print(f"  [{available}] {p['sku']}  {p['name']} {p['subtitle']}  €{p['price']}")
+            print(f"  [{available}] {p['sku']}  {p['name']} {p['subtitle']}  € {p['price']}")
 
         await browser.close()
 

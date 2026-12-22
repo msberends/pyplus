@@ -43,7 +43,7 @@ async def main(creds_path: Path, from_date: str) -> None:
             avail = "✓" if p.is_available else "✗"
             brand = (p.brand or "—")[:20]
             name = p.name[:38]
-            print(f"  {p.sku:<10} {brand:<20} {name:<38} €{p.price:>5.2f}  {avail}")
+            print(f"  {p.sku:<10} {brand:<20} {name:<38} € {p.price:>5.2f}  {avail}")
 
         # Summary by category
         from collections import Counter

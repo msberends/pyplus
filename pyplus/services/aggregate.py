@@ -6,8 +6,8 @@ convert units within the same family (g↔kg, ml↔l), and determine whether
 buying one larger pack covers multiple dishes cheaper than buying per-dish.
 
 Chicken example (from the brief):
-  Dish A: 300 g kip · Dish B: 300 g kip · pack = 650 g @ €3.99
-  → total 600 g → 1× 650 g instead of 2× 650 g → saves €3.99
+  Dish A: 300 g kip · Dish B: 300 g kip · pack = 650 g @ € 3,99
+  → total 600 g → 1× 650 g instead of 2× 650 g → saves € 3,99
 """
 
 from __future__ import annotations

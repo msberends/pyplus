@@ -1,6 +1,6 @@
 [project]
 name = "pyplus"
-version = "1.6.1"
+version = "1.7.0"
 description = "Personal Dutch grocery-shopping web app for PLUS.nl"
 authors = [{ name = "Matthijs Berends" }]
 requires-python = ">=3.11"
@@ -19,6 +19,8 @@ dependencies = [
     "icalendar>=5.0",
     "playwright>=1.44",
     "httpx>=0.27",
+    "anthropic>=2.14.0",
+    "openai>=3.60.0",
 ]
 
 [dependency-groups]
@@ -47,3 +49,5 @@ asyncio_mode = "auto"
 testpaths = ["tests"]
 # tests/manual/ are live-API smoke scripts (need real credentials), not unit tests.
 addopts = "--ignore=tests/manual"
+# A warning is a defect: fail the run instead of scrolling past it.
+filterwarnings = ["error"]

@@ -5,7 +5,7 @@ For each cart line, look at the same product in other pack sizes (same brand +
 name in the store catalogue) and find the cheapest way to cover the same amount.
 Surfaces explicit, user-confirmed swap suggestions — e.g.
 
-    2× Douwe Egberts 250 g (€11,10)  →  1× 500 g (€9,99)   bespaar €1,11
+    2× Douwe Egberts 250 g (€ 11,10)  →  1× 500 g (€ 9,99)   bespaar € 1,11
 
 When only a subset of items maps to full packs (e.g. 5 bottles → 1×4-pack),
 only those items are replaced; the remainder stays in the cart untouched.

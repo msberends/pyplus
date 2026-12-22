@@ -1,4 +1,4 @@
-"""SSRF guard for outbound requests to user-configured URLs (ntfy).
+"""SSRF guard for outbound requests to user-configured URLs (ntfy, Ollama).
 
 The ntfy endpoint URL is fully user-controlled and the server POSTs to it, so a
 user could point it at an internal/loopback/link-local address and use the server
@@ -49,3 +49,18 @@ async def assert_safe_url(url: str) -> None:
             or ip.is_unspecified
         ):
             raise UnsafeUrlError("URL verwijst naar een intern of niet-toegestaan adres")
+
+
+async def assert_llm_url(url: str) -> None:
+    """Like :func:`assert_safe_url`, but a host on the operator's allowlist
+    (``PYPLUS_OLLAMA_ALLOWED_HOSTS``) may resolve to a private address, since a
+    self-hosted Ollama normally lives on the same machine or LAN."""
+    from pyplus.config import settings
+
+    parsed = urlparse((url or "").strip())
+    if parsed.scheme not in ("http", "https"):
+        raise UnsafeUrlError("URL moet met http:// of https:// beginnen")
+    allowed = {h.strip().lower() for h in settings.ollama_allowed_hosts.split(",") if h.strip()}
+    if (parsed.hostname or "").lower() in allowed:
+        return
+    await assert_safe_url(url)

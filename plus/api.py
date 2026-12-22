@@ -148,7 +148,7 @@ class PlusDirectClient:
         state = await plus_browser_client.get_session_state()
         async with PlusDirectClient(state) as api:
             checkout = await api.add_to_cart("957806", quantity=2)
-            print(f"Cart total: €{checkout['Receipt']['Price']}")
+            print(f"Cart total: € {checkout['Receipt']['Price']}")
     """
 
     def __init__(self, state: SessionState):

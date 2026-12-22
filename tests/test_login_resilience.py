@@ -2,7 +2,9 @@
 
 - auto-login runs as a server-side job: deduplicated per user, and "in progress"
   ends when the job ends, whether or not a browser ever connected
-- every login attempt is bounded by a timeout and releases its browser
+- every login attempt is bounded by a timeout and releases its browser; a hung
+  attempt is retried once, rejected credentials are not
+- the "stuck on Winkelwagen ophalen" case: progress shows per-step seconds and hints
 - a failed in-place re-login falls back to a fresh browser and swaps it in
 """
 
@@ -90,8 +92,8 @@ async def test_failed_auto_login_is_not_success(monkeypatch):
     assert not job.running and not job.succeeded
 
 
-async def test_hung_login_times_out_and_closes_browser(monkeypatch):
-    monkeypatch.setattr(login, "_LOGIN_TIMEOUT_S", 0.05)
+async def test_hung_login_retries_once_then_closes_every_browser(monkeypatch):
+    monkeypatch.setattr(login, "_LOGIN_ATTEMPT_TIMEOUT_S", 0.05)
     monkeypatch.setattr(plus.client, "PlusClient", lambda headless: FakeClient(login_result=None))
     errors: list[str] = []
 
@@ -99,13 +101,51 @@ async def test_hung_login_times_out_and_closes_browser(monkeypatch):
         email="e@example.org",
         password="p",
         remember=True,
-        on_progress=lambda _msg: None,
+        progress=login.LoginProgress(),
         on_error=errors.append,
     )
 
     assert result is None
-    assert len(errors) == 1
+    assert errors == [login.t("login.error_unreachable")]
+    assert len(FakeClient.instances) == login._LOGIN_ATTEMPTS
+    assert all(c.closed for c in FakeClient.instances)
+
+
+async def test_rejected_credentials_are_not_retried(monkeypatch):
+    monkeypatch.setattr(plus.client, "PlusClient", lambda headless: FakeClient(login_result=False))
+    errors: list[str] = []
+
+    result = await login._do_login_core(
+        email="e@example.org",
+        password="p",
+        remember=True,
+        progress=login.LoginProgress(),
+        on_error=errors.append,
+    )
+
+    assert result is None
+    assert errors == [login.t("login.error_failed")]
+    assert len(FakeClient.instances) == 1
     assert FakeClient.instances[0].closed
+
+
+def test_progress_shows_seconds_then_slow_then_retry_hint(monkeypatch):
+    now = [1000.0]
+    monkeypatch.setattr(login.time, "monotonic", lambda: now[0])
+    progress = login.LoginProgress()
+    progress.set("Winkelwagen ophalen…")
+    assert progress.label() == "Winkelwagen ophalen…" and progress.hint() == ""
+
+    now[0] += 12
+    assert progress.label() == "Winkelwagen ophalen… 12 s"
+    now[0] += 10
+    assert progress.hint() == login.t("login.progress_slow")
+    now[0] += 10  # 32 s into attempt 1 of 2: announce the automatic retry
+    assert progress.hint() == login.t("login.progress_stuck", s=login._LOGIN_ATTEMPT_TIMEOUT_S - 32)
+
+    progress.new_attempt(2)
+    now[0] += 40  # last attempt: no retry left to announce
+    assert progress.hint() == login.t("login.progress_slow")
 
 
 def _session(client) -> UserSession:

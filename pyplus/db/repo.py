@@ -18,6 +18,7 @@ from pyplus.db.models import (
     DishIngredient,
     FixedProduct,
     IngredientSku,
+    LlmCall,
     MenuCategoryOrderCache,
     MlArtifact,
     OrderCache,
@@ -86,11 +87,16 @@ async def update_user_login(
     store_name: str = "",
     user_store_id: str = "",
     display_name: str = "",
+    plus_email_enc: str = "",
 ) -> None:
     user = await get_user_by_id(db, user_id)
     if not user:
         return
     user.last_login_at = _utcnow()
+    if plus_email_enc:
+        # The PLUS account (OneWelcome ID) is stable, but its e-mail address can change;
+        # keep the stored one current so auto-login and background jobs keep working.
+        user.plus_email_enc = plus_email_enc
     if store_number is not None:
         user.store_number = store_number
     if store_name:
@@ -1476,3 +1482,54 @@ async def clear_cart_provenance(db: AsyncSession, user_id: int, sku: str) -> Non
 async def clear_all_cart_provenance(db: AsyncSession, user_id: int) -> None:
     await db.execute(delete(CartProvenance).where(CartProvenance.user_id == user_id))
     await db.commit()
+
+
+# ── LLM usage ─────────────────────────────────────────────────────────────────
+
+
+async def log_llm_call(
+    db: AsyncSession,
+    user_id: int,
+    *,
+    provider: str,
+    model: str,
+    purpose: str,
+    input_tokens: int = 0,
+    output_tokens: int = 0,
+    seconds: float = 0.0,
+    ok: bool = True,
+    error_kind: str = "",
+) -> None:
+    db.add(
+        LlmCall(
+            user_id=user_id,
+            provider=provider,
+            model=model[:120],
+            purpose=purpose,
+            input_tokens=input_tokens,
+            output_tokens=output_tokens,
+            seconds=round(seconds, 2),
+            ok=ok,
+            error_kind=error_kind,
+            created_at=_utcnow(),
+        )
+    )
+    await db.commit()
+
+
+async def get_llm_usage_by_model(
+    db: AsyncSession, user_id: int, since: datetime.datetime
+) -> list[tuple[str, str, int, int, int]]:
+    """(provider, model, successful calls, input tokens, output tokens) since `since`."""
+    rows = await db.execute(
+        select(
+            LlmCall.provider,
+            LlmCall.model,
+            func.count(LlmCall.id),
+            func.coalesce(func.sum(LlmCall.input_tokens), 0),
+            func.coalesce(func.sum(LlmCall.output_tokens), 0),
+        )
+        .where(LlmCall.user_id == user_id, LlmCall.created_at >= since, LlmCall.ok == True)  # noqa: E712
+        .group_by(LlmCall.provider, LlmCall.model)
+    )
+    return [(p, m, int(n), int(i), int(o)) for p, m, n, i, o in rows.all()]

@@ -60,7 +60,7 @@ async def run(creds_path: Path, sku: str, screenshots: bool) -> None:
 
         def show_cart(label: str, checkout: dict) -> None:
             c = PlusDirectClient(client._session).cart_from_checkout(checkout)
-            print(f"\n  {label}: {c.total_items} stuks  €{c.final_total:.2f}")
+            print(f"\n  {label}: {c.total_items} stuks  € {c.final_total:.2f}")
             for item in c.items:
                 tag = " ←" if item.product and sku in str(item) else ""
                 print(f"    {item.quantity:>2}x  {item.product}{tag}")
@@ -76,7 +76,7 @@ async def run(creds_path: Path, sku: str, screenshots: bool) -> None:
         print("\n[2/7] Sessiegegevens ophalen…")
         state = await client.get_session_state()
         cart = await client.get_cart()
-        print(f"  {cart.total_items} stuks, €{cart.final_total:.2f}")
+        print(f"  {cart.total_items} stuks, € {cart.final_total:.2f}")
         await screenshot("01_start")
 
         # ── Add: browser prime if needed, else direct API immediately ─

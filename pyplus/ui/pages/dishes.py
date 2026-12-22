@@ -10,7 +10,9 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import time
 from dataclasses import dataclass, field
+from typing import TYPE_CHECKING
 
 from nicegui import app, ui
 
@@ -18,9 +20,13 @@ from pyplus.db import repo
 from pyplus.db.engine import AsyncSessionLocal
 from pyplus.i18n import t
 from pyplus.session import manager
+from pyplus.ui.components.dish_ideas import assistant_available, open_ideas_dialog
 from pyplus.ui.components.nav import create_nav_rail
 from pyplus.ui.components.stars import star_rating
 from pyplus.ui.theme import apply_theme
+
+if TYPE_CHECKING:
+    from pyplus.llm.dish_ideas import DishDraft
 
 log = logging.getLogger(__name__)
 
@@ -391,6 +397,22 @@ async def create_dishes_page() -> None:
                 )
                 with ui.row().style("gap:.5rem;align-items:center"):
                     show_archived = ui.checkbox("Archief tonen").style("font-size:13px")
+                    if assistant_available(session):
+
+                        async def _ideas() -> None:
+                            await open_ideas_dialog(
+                                user_id,
+                                session,
+                                lambda d: open_dish_editor(
+                                    user_id, session, None, _reload_and_refresh, draft=d
+                                ),
+                            )
+
+                        ui.button(
+                            t("ideas.button"), icon="sym_r_auto_awesome", on_click=_ideas
+                        ).props("outline rounded color=primary no-caps").style(
+                            "font-size:13px;font-weight:600;height:44px;border-radius:var(--r-md)"
+                        )
                     ui.button(
                         t("dishes.new"),
                         on_click=lambda: open_dish_editor(
@@ -400,6 +422,7 @@ async def create_dishes_page() -> None:
                         "font-size:13px;font-weight:600;height:44px;border-radius:var(--r-md)"
                     )
 
+            _render_unsaved_banner(user_id, session, lambda: _reload_and_refresh())
             _render_filters(filters, lambda: dish_grid_refresh.refresh())
 
             @ui.refreshable
@@ -620,8 +643,21 @@ class _IngRow:
     organic_checked_sku: str = ""  # sku the organic lookup last ran for
 
 
-async def open_dish_editor(user_id: int, session, dish_id: int | None, reload_fn) -> None:
-    """Open the dish editor dialog for creating or editing a dish."""
+async def open_dish_editor(
+    user_id: int,
+    session,
+    dish_id: int | None,
+    reload_fn,
+    draft: DishDraft | None = None,
+    *,
+    resume: bool = True,
+) -> None:
+    """Open the dish editor dialog for creating or editing a dish.
+
+    With `draft` (from the dish assistant) a new dish opens pre-filled; nothing is
+    stored until the user saves. Unsaved edits are kept across reloads (see
+    `_load_edit`); with `resume` they are restored when the same dish is reopened.
+    """
     async with AsyncSessionLocal() as db:
         all_group_names = await repo.get_dish_group_names(db, user_id)
 
@@ -630,6 +666,7 @@ async def open_dish_editor(user_id: int, session, dish_id: int | None, reload_fn
             dish = await repo.get_dish(db, user_id, dish_id)
             raw_ings = await repo.get_ingredients(db, dish_id)
         if not dish:
+            _clear_edit(user_id, dish_id)
             ui.notify("Gerecht niet gevonden", type="negative")
             return
         name_val = dish.name
@@ -670,6 +707,17 @@ async def open_dish_editor(user_id: int, session, dish_id: int | None, reload_fn
         group_val = ""
         cooldown_val = None
         original_name = ""
+
+    if draft is not None and dish_id is None:
+        name_val = draft.name
+        notes_val = draft.notes
+        prep_val = draft.meta["prep_minutes"]
+        meat_val = draft.meta["meat_type"]
+        starch_val = draft.meta["starch_type"]
+        veg_val = draft.meta["veg_count"]
+        cooking_val = list(draft.meta["cooking_methods"])
+        cold_val = draft.meta["is_cold"]
+        unhealthy_val = draft.meta["is_unhealthy"]
 
     meta = {
         "prep_minutes": prep_val,
@@ -722,6 +770,22 @@ async def open_dish_editor(user_id: int, session, dish_id: int | None, reload_fn
                     if r.sku and (r.sku not in present or not present[r.sku].is_available):
                         r.discontinued = True
 
+    if draft is not None and dish_id is None:
+        rows = _rows_from_draft(draft, user_id)
+
+    # Unsaved edits: the baseline is what the dish looks like without them. An
+    # assistant draft has no baseline: all of it is unsaved work worth keeping.
+    baseline = (
+        None if draft is not None else _edit_snapshot(dish_id, name_val, notes_val, meta, rows)
+    )
+    saved = _load_edit(user_id, dish_id) if resume and draft is None else None
+    restored = saved is not None
+    if restored:
+        name_val, notes_val = saved["name"], saved["notes"]
+        meta.update({k: v for k, v in saved["meta"].items() if k != "_original_name"})
+        rows = [_IngRow(**r) for r in saved["rows"]]
+    from_assistant = draft is not None or (restored and saved["from_assistant"])
+
     # ── Dialog ────────────────────────────────────────────────────────
     with ui.dialog(value=True).props("persistent").classes("sp-editor-dialog") as dlg:
         with ui.card().style(
@@ -742,6 +806,11 @@ async def open_dish_editor(user_id: int, session, dish_id: int | None, reload_fn
                         "font-size:17px;font-weight:700;color:var(--c-text);"
                         "white-space:nowrap;letter-spacing:-.2px"
                     )
+                    if from_assistant and not dish:
+                        ui.label(t("ideas.draft_badge")).classes("sp-badge").style(
+                            "font-size:10px;background:var(--c-accent-tint, var(--c-surface-2));"
+                            "color:var(--c-accent)"
+                        )
                     if dish:
                         with ui.button(icon="sym_r_more_vert").props("flat dense round size=sm"):
                             with ui.menu():
@@ -784,6 +853,8 @@ async def open_dish_editor(user_id: int, session, dish_id: int | None, reload_fn
                             dlg,
                             reload_fn,
                         )
+                        if not dlg.value:  # saved and closed
+                            _clear_edit(user_id, dish_id)
 
                     ui.button(
                         t("action.save"),
@@ -796,6 +867,15 @@ async def open_dish_editor(user_id: int, session, dish_id: int | None, reload_fn
             with ui.element("div").style(
                 "flex:1;overflow-y:auto;overflow-x:hidden;min-width:0;width:100%;padding:1.25rem 1.25rem .75rem"
             ):
+                if draft is not None and not dish:
+                    _render_draft_note(draft)
+                if restored:
+
+                    async def _discard() -> None:
+                        dlg.close()  # clears the kept edit
+                        await open_dish_editor(user_id, session, dish_id, reload_fn, resume=False)
+
+                    _render_restored_note(_discard)
                 name_input = (
                     ui.input(label=t("dishes.name_label"), value=name_val)
                     .props("outlined dense")
@@ -873,6 +953,253 @@ async def open_dish_editor(user_id: int, session, dish_id: int | None, reload_fn
                     on_click=lambda: _add_flexible_row(rows, _ingredient_list),
                 ).props("flat no-caps color=secondary dense").style("font-size:12px").tooltip(
                     t("dishes.flexible_hint")
+                )
+
+        # Keep unsaved edits: a reload or a long absence must not lose them. A
+        # deliberate close (X, save, duplicate, archive) discards them; a lost
+        # connection does not close the dialog, so the edit stays kept.
+        kept = {"snap": saved if restored else None}
+
+        def _keep() -> None:
+            if not dlg.value:
+                return
+            snap = _edit_snapshot(
+                dish_id, name_input.value or "", notes_input.value or "", meta, rows,
+                from_assistant=from_assistant,
+            )  # fmt: skip
+            if baseline is not None and _same_edit(snap, baseline):
+                if kept["snap"] is not None:
+                    _clear_edit(user_id, dish_id)
+                    kept["snap"] = None
+            elif kept["snap"] is None or not _same_edit(snap, kept["snap"]):
+                _store_edit(user_id, snap)
+                kept["snap"] = snap
+
+        ui.timer(1.5, _keep)
+        dlg.on_value_change(lambda e: None if e.value else _clear_edit(user_id, dish_id))
+        if draft is not None:
+            _keep()  # an assistant draft is kept from the first moment
+
+
+# ── Unsaved edits, kept across reloads ────────────────────────────────────────
+# Per dish (key "new" for a dish not yet saved) in the browser's user storage,
+# which logout clears; scoped by user id and dropped after 12 hours. Only plain
+# row data is kept; product details shown in the editor (organic alternatives,
+# availability) are looked up again.
+
+_EDIT_KEY = "dish_edits"
+_EDIT_KEEP_S = 12 * 3600
+_ROW_FIELDS = (
+    "id", "dish_id", "sku", "display_name", "image_url", "amount", "amount_unit",
+    "pack_size", "pack_unit", "optional", "sort_order", "flexible", "subtitle", "price",
+    "discontinued",
+)  # fmt: skip
+
+
+def _edit_snapshot(
+    dish_id: int | None,
+    name: str,
+    notes: str,
+    meta: dict,
+    rows: list[_IngRow],
+    *,
+    from_assistant: bool = False,
+) -> dict:
+    return {
+        "dish_id": dish_id,
+        "name": name,
+        "notes": notes,
+        "meta": {k: (list(v) if isinstance(v, (list, tuple)) else v) for k, v in meta.items()},
+        "rows": [{f: getattr(r, f) for f in _ROW_FIELDS} for r in rows],
+        "from_assistant": from_assistant,
+    }
+
+
+def _same_edit(a: dict, b: dict) -> bool:
+    keys = ("dish_id", "name", "notes", "meta", "rows")
+    return all(a.get(k) == b.get(k) for k in keys)
+
+
+def _edit_slot(dish_id: int | None) -> str:
+    return "new" if dish_id is None else str(dish_id)
+
+
+def _kept_edits(user_id: int) -> dict[str, dict]:
+    """{slot: snapshot} of this user's valid, unexpired kept edits."""
+    raw = app.storage.user.get(_EDIT_KEY)
+    if not isinstance(raw, dict) or raw.get("user_id") != user_id:
+        return {}
+    out: dict[str, dict] = {}
+    now = time.time()
+    for slot, entry in (raw.get("edits") or {}).items():
+        try:
+            if now - float(entry["at"]) > _EDIT_KEEP_S:
+                continue
+            snap = dict(entry["snapshot"])
+            snap["rows"] = [{f: r[f] for f in _ROW_FIELDS} for r in snap["rows"]]
+            snap["meta"] = dict(snap["meta"])
+            _ = (snap["dish_id"], snap["name"], snap["notes"])
+            snap.setdefault("from_assistant", False)
+        except (KeyError, TypeError, ValueError):
+            continue  # shape changed since: not worth a broken editor
+        out[slot] = (entry["at"], snap)
+    return {k: v for k, (_, v) in sorted(out.items(), key=lambda kv: -kv[1][0])}
+
+
+def _load_edit(user_id: int, dish_id: int | None) -> dict | None:
+    return _kept_edits(user_id).get(_edit_slot(dish_id))
+
+
+def _write_edits(user_id: int, edits: dict) -> None:
+    if edits:
+        app.storage.user[_EDIT_KEY] = {"user_id": user_id, "edits": edits}
+    else:
+        app.storage.user.pop(_EDIT_KEY, None)
+
+
+def _raw_edits(user_id: int) -> dict:
+    raw = app.storage.user.get(_EDIT_KEY)
+    if isinstance(raw, dict) and raw.get("user_id") == user_id:
+        return dict(raw.get("edits") or {})
+    return {}
+
+
+def _store_edit(user_id: int, snap: dict) -> None:
+    edits = _raw_edits(user_id)
+    edits[_edit_slot(snap["dish_id"])] = {"at": time.time(), "snapshot": snap}
+    _write_edits(user_id, edits)
+
+
+def _clear_edit(user_id: int, dish_id: int | None) -> None:
+    edits = _raw_edits(user_id)
+    if edits.pop(_edit_slot(dish_id), None) is not None:
+        _write_edits(user_id, edits)
+
+
+def _render_restored_note(on_discard) -> None:
+    with ui.element("div").style(
+        "display:flex;gap:.5rem;align-items:center;padding:.5rem .75rem;"
+        "background:var(--c-surface-2);border-radius:var(--r-md);margin-bottom:.75rem"
+    ):
+        ui.icon("sym_r_history", size="16px").style("color:var(--c-accent);flex-shrink:0")
+        ui.label(t("dishes.recovered")).style(
+            "font-size:12px;color:var(--c-text-2);line-height:1.5;flex:1"
+        )
+        ui.button(t("dishes.recovered_discard"), on_click=on_discard).props(
+            "flat dense no-caps color=grey"
+        ).style("font-size:12px")
+
+
+def _render_unsaved_banner(user_id: int, session, reload_fn) -> None:
+    """On the dishes page: point at edits that were left unsaved."""
+    for snap in list(_kept_edits(user_id).values())[:3]:
+        _render_unsaved_line(user_id, session, reload_fn, snap)
+
+
+def _render_unsaved_line(user_id: int, session, reload_fn, snap: dict) -> None:
+    name = (snap["name"] or "").strip() or t("dishes.unsaved_new")
+    with ui.element("div").style(
+        "display:flex;gap:.5rem;align-items:center;flex-wrap:wrap;padding:.5rem .75rem;"
+        "background:var(--c-surface-2);border-radius:var(--r-md);margin-bottom:.5rem"
+    ) as banner:
+        ui.icon("sym_r_history", size="16px").style("color:var(--c-accent);flex-shrink:0")
+        ui.label(t("dishes.unsaved_banner", name=name)).style(
+            "font-size:13px;color:var(--c-text-2);flex:1;min-width:12rem"
+        )
+
+        async def _resume() -> None:
+            banner.delete()
+            await open_dish_editor(user_id, session, snap["dish_id"], reload_fn)
+
+        def _discard() -> None:
+            _clear_edit(user_id, snap["dish_id"])
+            banner.delete()
+
+        ui.button(t("dishes.unsaved_resume"), on_click=_resume).props(
+            "flat dense no-caps color=primary"
+        ).style("font-size:13px;font-weight:600")
+        ui.button(t("dishes.recovered_discard"), on_click=_discard).props(
+            "flat dense no-caps color=grey"
+        ).style("font-size:13px")
+
+
+def _rows_from_draft(draft: DishDraft, user_id: int) -> list[_IngRow]:
+    """Editor rows for an assistant draft.
+
+    Matched ingredients become product rows holding a pack count; unmatched ones
+    become flexible rows that keep the recipe amount, so nothing is silently lost.
+    """
+    from pyplus.services.dishes import cache_ingredient_sku_from_product
+
+    rows: list[_IngRow] = []
+    products = []
+    for i, ing in enumerate(draft.ingredients):
+        c = ing.product
+        if c is None:
+            rows.append(
+                _IngRow(
+                    id=None,
+                    dish_id=None,
+                    sku="",
+                    display_name=ing.label,
+                    image_url="",
+                    amount=ing.amount,
+                    amount_unit=ing.unit if ing.unit in _UNITS else "stuks",
+                    pack_size=None,
+                    pack_unit=None,
+                    optional=False,
+                    sort_order=i,
+                    flexible=True,
+                )  # fmt: skip
+            )
+            continue
+        rows.append(
+            _IngRow(
+                id=None,
+                dish_id=None,
+                sku=c.sku,
+                display_name=c.name,
+                image_url=c.image_url,
+                amount=float(ing.packs),
+                amount_unit="stuks",
+                pack_size=ing.pack_size,
+                pack_unit=ing.pack_unit,
+                optional=False,
+                sort_order=i,
+                subtitle=c.subtitle,
+                price=c.price or 0.0,
+            )  # fmt: skip
+        )
+        if c.raw is not None:
+            products.append(c.raw)
+
+    async def _cache() -> None:
+        # Same as picking a product by hand: keep the per-user product facts warm.
+        async with AsyncSessionLocal() as db:
+            for prod in products:
+                await cache_ingredient_sku_from_product(db, user_id, prod)
+
+    if products:
+        asyncio.ensure_future(_cache())
+    return rows
+
+
+def _render_draft_note(draft: DishDraft) -> None:
+    unmatched = sum(1 for i in draft.ingredients if i.product is None)
+    with ui.element("div").style(
+        "display:flex;gap:.5rem;align-items:flex-start;padding:.625rem .75rem;"
+        "background:var(--c-surface-2);border-radius:var(--r-md);margin-bottom:.75rem"
+    ):
+        ui.icon("sym_r_auto_awesome", size="16px").style(
+            "color:var(--c-accent);flex-shrink:0;margin-top:1px"
+        )
+        with ui.element("div").style("display:flex;flex-direction:column;gap:2px"):
+            ui.label(t("ideas.draft_note", source=draft.source)).style(
+                "font-size:12px;color:var(--c-text-2);line-height:1.5"
+            )
+            if unmatched:
+                ui.label(t("ideas.draft_unmatched", n=unmatched)).style(
+                    "font-size:12px;color:var(--c-text-3);line-height:1.5"
                 )
 
 

@@ -13,6 +13,7 @@ from sqlalchemy import (
     DateTime,
     Float,
     ForeignKey,
+    Index,
     Integer,
     LargeBinary,
     String,
@@ -114,6 +115,7 @@ class User(Base):
     ml_artifacts: Mapped[list["MlArtifact"]] = relationship(
         back_populates="user", cascade="all, delete-orphan"
     )
+    llm_calls: Mapped[list["LlmCall"]] = relationship(cascade="all, delete-orphan")
 
 
 class Credentials(Base):
@@ -470,6 +472,31 @@ class WeatherCache(Base):
     longitude: Mapped[float] = mapped_column(Float, primary_key=True)
     temperature_max: Mapped[float] = mapped_column(Float, nullable=False)
     fetched_at: Mapped[datetime.datetime] = mapped_column(DateTime, default=_utcnow)
+
+
+# ── LLM usage log ─────────────────────────────────────────────────────────────
+
+
+class LlmCall(Base):
+    """One call to the user's own LLM provider: for transparency on token use.
+
+    Stores no prompt or output text, only who/what/how much/whether it worked.
+    """
+
+    __tablename__ = "llm_calls"
+    __table_args__ = (Index("ix_llm_calls_user_created", "user_id", "created_at"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
+    provider: Mapped[str] = mapped_column(String(20), nullable=False)
+    model: Mapped[str] = mapped_column(String(120), nullable=False)
+    purpose: Mapped[str] = mapped_column(String(30), nullable=False)  # ideas | products
+    input_tokens: Mapped[int] = mapped_column(Integer, default=0)
+    output_tokens: Mapped[int] = mapped_column(Integer, default=0)
+    seconds: Mapped[float] = mapped_column(Float, default=0.0)
+    ok: Mapped[bool] = mapped_column(Boolean, default=True)
+    error_kind: Mapped[str] = mapped_column(String(20), default="")
+    created_at: Mapped[datetime.datetime] = mapped_column(DateTime, default=_utcnow)
 
 
 # ── Product catalogue full-text index ──────────────────────────────────────────
