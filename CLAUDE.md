@@ -78,6 +78,7 @@ stores cookies/storage so no re-login is needed as long as the session is fresh:
 import asyncio
 from pathlib import Path
 from playwright.async_api import async_playwright
+import plus  # noqa: F401  (sets the project-local browser path)
 
 ROOT = Path("/var/www/pyplus")
 

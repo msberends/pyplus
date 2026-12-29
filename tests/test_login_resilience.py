@@ -111,6 +111,28 @@ async def test_hung_login_retries_once_then_closes_every_browser(monkeypatch):
     assert all(c.closed for c in FakeClient.instances)
 
 
+async def test_browser_start_failure_is_not_blamed_on_plus(monkeypatch):
+    class BrokenClient(FakeClient):
+        async def __aenter__(self) -> FakeClient:
+            raise RuntimeError("Executable doesn't exist")
+
+    monkeypatch.setattr(plus.client, "PlusClient", BrokenClient)
+    errors: list[str] = []
+
+    result = await login._do_login_core(
+        email="e@example.org",
+        password="p",
+        remember=True,
+        progress=login.LoginProgress(),
+        on_error=errors.append,
+    )
+
+    assert result is None
+    assert errors == [login.t("login.error_browser")]
+    assert len(FakeClient.instances) == login._LOGIN_ATTEMPTS
+    assert all(c.closed for c in FakeClient.instances)
+
+
 async def test_rejected_credentials_are_not_retried(monkeypatch):
     monkeypatch.setattr(plus.client, "PlusClient", lambda headless: FakeClient(login_result=False))
     errors: list[str] = []

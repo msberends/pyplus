@@ -9,7 +9,7 @@
 #   • uv is installed and on PATH (or use the full path, e.g. /home/<user>/.local/bin/uv)
 #   • PYPLUS_SECRET_KEY is set in the environment (required for credential decryption)
 #   • Users have opted in to "Onthoud mij" (remember-me) in the app
-#   • Playwright browsers are installed: uv run playwright install chromium
+#   • Playwright browsers are installed: PLAYWRIGHT_BROWSERS_PATH="$PWD/.playwright" uv run playwright install chromium
 #
 # Jobs that call PLUS.nl require a logged-in browser session and therefore
 # need stored remember-me credentials. Users without them are skipped.

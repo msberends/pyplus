@@ -36,6 +36,10 @@ class _BadCredentials(Exception):
     """PLUS rejected the email/password: retrying will not help."""
 
 
+class _BrowserStartFailed(Exception):
+    """The local headless browser did not start: a server fault, PLUS was never contacted."""
+
+
 @dataclass
 class LoginProgress:
     """Live progress of one login, read by the page's timer (never pushed to the UI)."""
@@ -376,6 +380,7 @@ async def _do_login_core(
     Never touches browser storage, so it is safe to run outside a page's request
     (e.g. as a server-side auto-login job).
     """
+    error_key = "login.error_unreachable"
     for attempt in range(1, _LOGIN_ATTEMPTS + 1):
         progress.new_attempt(attempt)
         try:
@@ -386,6 +391,11 @@ async def _do_login_core(
             on_error(t("login.error_failed"))
             return None
         except Exception as exc:
+            error_key = (
+                "login.error_browser"
+                if isinstance(exc, _BrowserStartFailed)
+                else "login.error_unreachable"
+            )
             if isinstance(exc, TimeoutError):
                 log.error(
                     "Login attempt %d/%d timed out after %ds at step %r",
@@ -396,7 +406,7 @@ async def _do_login_core(
                 )
             else:
                 log.exception("Login attempt %d/%d failed: %s", attempt, _LOGIN_ATTEMPTS, exc)
-    on_error(t("login.error_unreachable"))
+    on_error(t(error_key))
     return None
 
 
@@ -421,7 +431,10 @@ async def _login_attempt(
         async with _login_semaphore:
             progress.new_attempt(progress.attempt)
             async with asyncio.timeout(_LOGIN_ATTEMPT_TIMEOUT_S):
-                await client.__aenter__()
+                try:
+                    await client.__aenter__()
+                except Exception as exc:
+                    raise _BrowserStartFailed(str(exc)) from exc
                 log.info("Login S1 — OAuth login starten (%s)", _mask_email(email))
                 progress.set(t("login.progress_logging_in"))
                 if not await client.login(email, password):

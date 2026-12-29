@@ -65,6 +65,8 @@ def _load_env() -> dict[str, str]:
 async def _take_screenshots(pages: list[str]) -> None:
     from playwright.async_api import async_playwright
 
+    import plus  # noqa: F401  (sets the project-local browser path)
+
     env = _load_env()
     base_url = env["APP_URL"].rstrip("/")
     SCREENSHOT_DIR.mkdir(exist_ok=True)

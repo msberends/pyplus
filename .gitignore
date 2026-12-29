@@ -24,6 +24,7 @@ NOTES_FOR_ADMIN.md
 ml_artifacts/
 
 # Playwright
+.playwright/
 trace.zip
 playwright-report/
 

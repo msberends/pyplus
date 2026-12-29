@@ -10,6 +10,8 @@ from pathlib import Path
 
 from playwright.async_api import async_playwright
 
+import plus  # noqa: F401  (sets the project-local browser path)
+
 ICON_DIR = Path(__file__).resolve().parent.parent / "pyplus" / "static" / "icons"
 SIZES = {"apple-touch-icon.png": 180, "icon-192.png": 192, "icon-512.png": 512}
 

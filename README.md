@@ -76,7 +76,7 @@ Requirements: **Python 3.11+** and [**uv**](https://docs.astral.sh/uv/).
 uv sync
 
 # 2. Install the headless browser PyPLUS uses to talk to PLUS.nl
-uv run playwright install chromium
+PLAYWRIGHT_BROWSERS_PATH="$PWD/.playwright" uv run playwright install chromium
 uv run playwright install-deps chromium   # system libs; needs root on a minimal server
 
 # 3. Configure
